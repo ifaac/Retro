@@ -1,3 +1,4 @@
+# Browser-level checks for the original JavaScript runtime and the collapsible drawer.
 name: Retro browser smoke test
 
 on:
