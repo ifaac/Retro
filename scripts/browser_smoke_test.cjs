@@ -88,6 +88,11 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
+    await page.locator("#panelToggle").click(); // Explicitly pin it open for the rest of the UI suite.
+    await page.mouse.move(700, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
     await page.mouse.move(700, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width < 1,
@@ -751,8 +756,9 @@ const EXPECTED_PRESETS = [
       "Collapsing controls must give their width to the simulation.");
     assert(Math.abs(collapsedDrawer.stageWidth - collapsedDrawer.canvasWidth) < 1,
       "Desktop canvas must fill the expanded stage.");
-    await page.locator("#panelToggle").click();
+    await page.mouse.move(1438, 450);
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width > 300);
+    await page.locator("#panelToggle").click(); // Pin open before changing to the touch-sized layout.
 
     // Mobile layout opens controls from the bottom while retaining a usable canvas.
     await page.setViewportSize({ width: 390, height: 844 });
