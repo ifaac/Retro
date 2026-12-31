@@ -97,11 +97,7 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
-    await page.locator("#panelToggle").click(); // Pin it open for the remaining controls suite.
-    await page.mouse.move(700, 450);
-    await page.waitForFunction(() =>
-      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
-    );
+    // Keep the pointer over the drawer while the rest of the controls suite runs.
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
@@ -747,7 +743,7 @@ const EXPECTED_PRESETS = [
     }));
     assert.equal(openedDrawer.expanded, "true");
     assert(openedDrawer.panelWidth > 300, "Desktop controls must be fully visible.");
-    assert(openedDrawer.toggleWidth <= 24, "Desktop arrow tab must stay slim when open.");
+    assert(openedDrawer.toggleWidth <= 20, "Desktop arrow tab must stay slim when open.");
     await page.locator("#panelToggle").click();
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width < 1);
     const collapsedDrawer = await page.evaluate(() => ({
@@ -762,7 +758,6 @@ const EXPECTED_PRESETS = [
       "Desktop canvas must fill the expanded stage.");
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width > 300);
-    await page.locator("#panelToggle").click(); // Pin open before changing to the touch-sized layout.
 
     // Mobile layout opens controls from the bottom while retaining a usable canvas.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -772,7 +767,7 @@ const EXPECTED_PRESETS = [
       stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
       toggleWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
     }));
-    assert(mobileOpen.toggleWidth <= 44, "Mobile arrow tab must remain compact.");
+    assert(mobileOpen.toggleWidth <= 38, "Mobile arrow tab must remain compact.");
     assert(mobileOpen.panelHeight > 350 && mobileOpen.stageHeight > 350,
       "Mobile controls must share the viewport with the simulation.");
     await page.locator("#panelToggle").click();
