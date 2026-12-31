@@ -1,0 +1,745 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
+const EXPECTED_PRESETS = [
+  ["Solar System (24 Dec 2026)", 64],
+  ["Sun – Earth – Moon (23 Dec 2026)", 3],
+  ["Star with four planets", 5],
+  ["Binary star and a planet", 3],
+  ["Figure-eight three-body", 3],
+  ["Comet flyby", 4],
+  ["Disc of 200 bodies", 201],
+];
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const pageErrors = [];
+  const failedRequests = [];
+  const badScriptResponses = [];
+  const consoleErrors = [];
+  let currentPresetUnderTest = "startup";
+
+  await page.addInitScript(() => {
+    const nativeArc = CanvasRenderingContext2D.prototype.arc;
+    const nativeBeginPath = CanvasRenderingContext2D.prototype.beginPath;
+    const nativeFill = CanvasRenderingContext2D.prototype.fill;
+    const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
+    window.__gravityTrailStrokeStyles = [];
+    CanvasRenderingContext2D.prototype.stroke = function (...args) {
+      if (this.canvas && this.canvas.id === "c") {
+        const styles = window.__gravityTrailStrokeStyles;
+        if (styles.length < 16384) styles.push(String(this.strokeStyle));
+      }
+      return nativeStroke.apply(this, args);
+    };
+    window.__gravityBodyArcCount = 0;
+    window.__gravityBodyDiscs = [];
+    CanvasRenderingContext2D.prototype.beginPath = function (...args) {
+      this.__gravityLastBodyArc = null;
+      return nativeBeginPath.apply(this, args);
+    };
+    CanvasRenderingContext2D.prototype.arc = function (x, y, radius, ...rest) {
+      if (Number.isFinite(radius) && radius >= 2.5) window.__gravityBodyArcCount++;
+      if (this.canvas && this.canvas.id === "c" && Number.isFinite(radius)) {
+        this.__gravityLastBodyArc = { x, y, radius };
+      }
+      return nativeArc.call(this, x, y, radius, ...rest);
+    };
+    CanvasRenderingContext2D.prototype.fill = function (...args) {
+      if (this.canvas && this.canvas.id === "c" && this.__gravityLastBodyArc) {
+        window.__gravityBodyDiscs.push(this.__gravityLastBodyArc);
+        this.__gravityLastBodyArc = null;
+      }
+      return nativeFill.apply(this, args);
+    };
+  });
+
+  page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("requestfailed", request => failedRequests.push({
+    url: request.url(),
+    error: request.failure()?.errorText || "request failed"
+  }));
+  page.on("response", response => {
+    if (response.url().endsWith(".js") && response.status() >= 400) {
+      badScriptResponses.push({ url: response.url(), status: response.status() });
+    }
+  });
+
+  try {
+    const response = await page.goto(BASE_URL, { waitUntil: "networkidle", timeout: 45000 });
+    assert(response && response.ok(), "Page request failed: " + (response ? response.status() : "no response"));
+    await page.waitForFunction(() => {
+      const hud = document.querySelector("#hud");
+      return window.GravitySimulatorPresets &&
+        hud && hud.textContent.includes("64 bodies");
+    }, null, { timeout: 30000 });
+
+    // Verify that the in-app Universe Studio guide really serves the selected-body
+    // dragging instructions, not merely that the simulator canvas starts.
+    await page.locator("#myPresetsToggle").click();
+    const moveGuide = page.locator("#myPresetsPanel");
+    await moveGuide.waitFor({ state: "visible", timeout: 10000 });
+    const moveGuideText = await moveGuide.textContent();
+    assert(moveGuideText.includes("Move selected body by dragging"),
+      "Universe Studio guide is missing the selected-body drag option.");
+    assert(moveGuideText.includes("z comes from the z box"),
+      "Universe Studio guide does not explain the z-box behaviour.");
+    assert(moveGuideText.includes("mass and velocity stay unchanged"),
+      "Universe Studio guide does not explain which body properties are preserved.");
+    await page.locator("#myPresetsClose").click();
+
+    const startup = await page.evaluate(() => ({
+      canvas: {
+        width: document.querySelector("#c")?.width || 0,
+        height: document.querySelector("#c")?.height || 0,
+        cssWidth: document.querySelector("#c")?.getBoundingClientRect().width || 0,
+        cssHeight: document.querySelector("#c")?.getBoundingClientRect().height || 0
+      },
+      loadedPresetNames: Object.keys(window.GravitySimulatorPresets || {}),
+      manifest: window.GRAVITY_SIMULATOR_SCRIPT_FILES || [],
+      hud: document.querySelector("#hud")?.textContent || ""
+    }));
+
+    assert(startup.canvas.width > 0 && startup.canvas.height > 0, "Canvas has no drawing surface.");
+    assert(startup.canvas.cssWidth > 0 && startup.canvas.cssHeight > 0, "Canvas has no visible CSS size.");
+    assert.equal(startup.loadedPresetNames.length, 7, "Expected all seven presets to register.");
+    assert.equal(startup.manifest.at(-1), "engine/engine.js", "Engine must load last.");
+    await page.locator("#play").click();
+    await page.waitForTimeout(100);
+
+    async function checkCanvas(label) {
+      const pixels = await page.evaluate(() => {
+        const canvas = document.querySelector("#c");
+        const ctx = canvas.getContext("2d");
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let illuminated = 0;
+        let sampled = 0;
+        for (let y = 0; y < canvas.height; y += 3) {
+          for (let x = 0; x < canvas.width; x += 3) {
+            const i = (y * canvas.width + x) * 4;
+            if (image[i] + image[i + 1] + image[i + 2] > 110) illuminated++;
+            sampled++;
+          }
+        }
+        return {
+          illuminated,
+          sampled,
+          bodyArcs: window.__gravityBodyArcCount || 0
+        };
+      });
+      assert(pixels.illuminated > 15,
+        label + ": canvas appears blank (" + pixels.illuminated + " illuminated samples / " + pixels.sampled + ").");
+      assert(pixels.bodyArcs > 0,
+        label + ": no body-sized canvas discs were drawn (large arc count: " + pixels.bodyArcs + ").");
+      return pixels;
+    }
+
+    const canvasByPreset = [];
+    await page.evaluate(() => { window.__gravityBodyArcCount = 0; });
+    canvasByPreset.push({
+      preset: EXPECTED_PRESETS[0][0],
+      ...(await checkCanvas(EXPECTED_PRESETS[0][0]))
+    });
+    await page.screenshot({ path: "browser-solar-system.png", fullPage: true });
+
+    for (const [name, expectedBodies] of EXPECTED_PRESETS) {
+      currentPresetUnderTest = name;
+      await page.evaluate(() => { window.__gravityBodyArcCount = 0; });
+      const selectedValue = await page.locator("#preset").selectOption({ value: name });
+      await page.waitForTimeout(120);
+      const immediateState = await page.evaluate(() => ({
+        selectedValue: document.querySelector("#preset")?.value || "",
+        hud: document.querySelector("#hud")?.textContent || "",
+        canvasWidth: document.querySelector("#c")?.width || 0,
+        canvasHeight: document.querySelector("#c")?.height || 0
+      }));
+      console.log("Preset switch:", JSON.stringify({ name, expectedBodies, selectedValue, immediateState }));
+      await page.waitForFunction(({ count, isDisc }) => {
+        const text = document.querySelector("#hud")?.textContent || "";
+        const match = text.match(/([0-9]+) bodies/);
+        if (!match) return false;
+        const actual = Number(match[1]);
+        return isDisc ? actual >= 150 && actual <= count : actual === count;
+      }, { count: expectedBodies, isDisc: name === "Disc of 200 bodies" }, { timeout: 10000 });
+      await page.waitForTimeout(180);
+      canvasByPreset.push({ preset: name, ...(await checkCanvas(name)) });
+      if (name === "Disc of 200 bodies") await page.screenshot({ path: "browser-disc-200.png", fullPage: true });
+      assert.deepEqual(pageErrors, [], "Browser JavaScript errors after selecting " + name);
+    }
+
+    // Switching force models must preserve the live system, time and trail state.
+    currentPresetUnderTest = "selectable gravity models";
+    await page.locator("#preset").selectOption({ value: "Binary star and a planet" });
+    await page.locator("#play").click(); // pause before comparing exact state
+    const beforeModelSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
+        bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
+      };
+    });
+    assert.equal(beforeModelSwitch.physicsModel, "newtonian", "Built-in presets must retain Newtonian as their default.");
+    await page.locator("#physicsModel").selectOption("eih1pn");
+    const afterModelSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        trails: snapshot.bodies.map(b => b.tr.length),
+        bodies: snapshot.bodies.map(b => ({ name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz }))
+      };
+    });
+    assert.equal(afterModelSwitch.physicsModel, "eih1pn", "The EIH 1PN option did not become active.");
+    assert.equal(afterModelSwitch.elapsedSimulationTime, beforeModelSwitch.elapsedSimulationTime,
+      "Changing the physics model must not reset or advance simulation time.");
+    assert.deepEqual(afterModelSwitch.bodies, beforeModelSwitch.bodies,
+      "Changing the physics model must not reload or move any body.");
+    assert.deepEqual(afterModelSwitch.trails, beforeModelSwitch.trails,
+      "Changing the physics model must not clear or rewrite trajectory trails.");
+    await page.locator("#step").click();
+    const afterEihStep = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return {
+        physicsModel: snapshot.physicsModel,
+        elapsedSimulationTime: snapshot.elapsedSimulationTime,
+        count: snapshot.bodies.length,
+        finite: snapshot.bodies.every(b => ["x","y","z","vx","vy","vz","ax","ay","az"].every(k => Number.isFinite(b[k])))
+      };
+    });
+    assert.equal(afterEihStep.physicsModel, "eih1pn");
+    assert.equal(afterEihStep.count, 3, "EIH integration changed the body count without a collision.");
+    assert(afterEihStep.finite, "EIH integration produced a non-finite body state.");
+    assert(afterEihStep.elapsedSimulationTime > beforeModelSwitch.elapsedSimulationTime,
+      "EIH Step did not advance simulation time.");
+
+    // Reset remains an explicit reset operation, but preserves the selected engine.
+    const resetEihState = await page.evaluate(() => {
+      document.querySelector("#reset").click();
+      const snapshot = window.GravitySimulator.snapshot();
+      return { physicsModel:snapshot.physicsModel, elapsedSimulationTime:snapshot.elapsedSimulationTime,
+        bodyCount:snapshot.bodies.length };
+    });
+    assert.equal(resetEihState.physicsModel,"eih1pn","Reset unexpectedly reverted to Newtonian.");
+    assert.equal(resetEihState.elapsedSimulationTime,0,"Reset did not restart simulation time.");
+    assert.equal(resetEihState.bodyCount,3,"Reset changed the selected built-in preset's body count.");
+    await page.locator("#play").click(); // pause reset playback before saving the test preset
+
+    // A user preset must retain EIH when saved, reloaded and exported.
+    const EIH_TEST_PRESET = "__eih_physics_smoke_test__";
+    await page.evaluate(name => {
+      window.GravityUserPresets.save(name, window.GravitySimulator.snapshot());
+      window.GravitySimulator.refreshPresets(name);
+      window.GravitySimulator.loadPreset(name);
+    }, EIH_TEST_PRESET);
+    const reloadedEihPreset = await page.evaluate(() => ({
+      physicsModel: window.GravitySimulator.snapshot().physicsModel,
+      bodyCount: window.GravitySimulator.snapshot().bodies.length,
+      storedModel: JSON.parse(window.GravityUserPresets.exportFile()).presets.__eih_physics_smoke_test__.physicsModel
+    }));
+    assert.equal(reloadedEihPreset.physicsModel, "eih1pn", "Saved user preset did not restore its EIH model.");
+    assert.equal(reloadedEihPreset.storedModel, "eih1pn", "Exported user preset did not include its physics model.");
+    assert.equal(reloadedEihPreset.bodyCount, 3, "Saved EIH user preset did not restore its bodies.");
+    await page.evaluate(name => {
+      window.GravityUserPresets.remove(name);
+      window.GravitySimulator.refreshPresets();
+      window.GravitySimulator.loadPreset("Binary star and a planet");
+    }, EIH_TEST_PRESET);
+
+    // Switching back to Newtonian changes only the force model; the bodies and time stay put.
+    await page.locator("#play").click(); // pause after the restored preset load
+    const beforeNewtonianSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { t:snapshot.elapsedSimulationTime, bodies:snapshot.bodies.map(b => [b.x,b.y,b.z,b.vx,b.vy,b.vz]) };
+    });
+    await page.locator("#physicsModel").selectOption("newtonian");
+    const afterNewtonianSwitch = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { model:snapshot.physicsModel, t:snapshot.elapsedSimulationTime, bodies:snapshot.bodies.map(b => [b.x,b.y,b.z,b.vx,b.vy,b.vz]) };
+    });
+    assert.equal(afterNewtonianSwitch.model,"newtonian");
+    assert.equal(afterNewtonianSwitch.t,beforeNewtonianSwitch.t);
+    assert.deepEqual(afterNewtonianSwitch.bodies,beforeNewtonianSwitch.bodies);
+    await page.locator("#preset").selectOption({ value: "Solar System (24 Dec 2026)" });
+
+    // Verify mass-box values reach the Newtonian force model unchanged, and
+    // verify an Earth-mass added body has Earth's physical radius/collision size.
+    currentPresetUnderTest = "Solar System added-body mass and radius";
+    await page.locator("#preset").selectOption({ value: "Solar System (24 Dec 2026)" });
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
+    const moonTierUi = await page.locator(".solar-system-moon-tiers").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        display: style.display,
+        visibility: style.visibility,
+        opacity: style.opacity,
+        pointerEvents: style.pointerEvents,
+        width: rect.width,
+        height: rect.height,
+        buttons: Array.from(el.querySelectorAll("button")).map(button => button.textContent.trim())
+      };
+    }).catch(() => null);
+    assert(moonTierUi && moonTierUi.display === "flex" &&
+      moonTierUi.visibility === "visible" && Number(moonTierUi.opacity) > 0 &&
+      moonTierUi.pointerEvents === "auto" && moonTierUi.width > 0 && moonTierUi.height > 0 &&
+      JSON.stringify(moonTierUi.buttons) === JSON.stringify(["20", "40", "55"]),
+      "Solar System moon-tier controls must be visible and contain 20/40/55 buttons: " + JSON.stringify(moonTierUi));
+    const celestialColorsByTier = {};
+    async function captureCelestialColors(tier) {
+      celestialColorsByTier[tier] = await page.evaluate(() => {
+        const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+        const bodies = definition.createBodies({
+          mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+            return { name, m: mass, x, y, z, vx, vy, vz, visualRadius };
+          }
+        });
+        return bodies.filter(body => body.star || body.planet || body.moon).map(body => ({
+          name: body.name,
+          star: body.star === true,
+          planet: body.planet === true,
+          moon: body.moon === true,
+          fixedHue: body.fixedHue === true,
+          hue: body.hue,
+          saturation: body.colorSaturation,
+          lightness: body.colorLightness
+        }));
+      });
+    }
+    await page.locator(".solar-system-moon-tiers button").nth(0).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("29 bodies"));
+    await captureCelestialColors("Light");
+    await page.locator(".solar-system-moon-tiers button").nth(1).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("49 bodies"));
+    await captureCelestialColors("Medium");
+    await page.locator(".solar-system-moon-tiers button").nth(2).click();
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("64 bodies"));
+    await captureCelestialColors("Heavy");
+
+    const expectedMoonCounts = { Light: 20, Medium: 40, Heavy: 55 };
+    const expectedEarthMoonColor = { hue: 50, saturation: "100%", lightness: "50%" };
+    const expectedPlanetPalette = {
+      Sun:      { hue: 50,  saturation: "100%", lightness: "50%" },
+      Mercury:  { hue: 350, saturation: "90%",  lightness: "56%" },
+      Venus:    { hue: 125, saturation: "65%",  lightness: "46%" },
+      Earth:    { hue: 220, saturation: "85%",  lightness: "57%" },
+      Mars:     { hue: 25,  saturation: "95%",  lightness: "55%" },
+      Jupiter:  { hue: 280, saturation: "75%",  lightness: "52%" },
+      Saturn:   { hue: 185, saturation: "95%",  lightness: "52%" },
+      Uranus:   { hue: 315, saturation: "90%",  lightness: "58%" },
+      Neptune:  { hue: 75,  saturation: "85%",  lightness: "52%" }
+    };
+    const stableCelestialColors = {};
+    for (const tier of ["Light", "Medium", "Heavy"]) {
+      const entries = celestialColorsByTier[tier];
+      const moons = entries.filter(entry => entry.moon);
+      assert.equal(moons.length, expectedMoonCounts[tier],
+        tier + " tier must assign colours to exactly " + expectedMoonCounts[tier] + " moons.");
+      const earthMoon = moons.find(body => body.name === "Moon");
+      assert(earthMoon, tier + " tier must include Earth's Moon.");
+      assert.deepEqual(
+        { hue: earthMoon.hue, saturation: earthMoon.saturation, lightness: earthMoon.lightness },
+        expectedEarthMoonColor,
+        "Earth's Moon must remain pure yellow in every moon tier."
+      );
+      const planetsAndSun = entries.filter(entry => entry.star || entry.planet);
+      assert.equal(planetsAndSun.length, 9,
+        tier + " tier must contain the Sun and all eight planets.");
+      for (const [name, expected] of Object.entries(expectedPlanetPalette)) {
+        const entry = planetsAndSun.find(body => body.name === name);
+        assert(entry, tier + " tier is missing " + name + ".");
+        assert.deepEqual(
+          { hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness },
+          expected,
+          name + " must retain its approved b0e63f8 palette colour."
+        );
+        assert.equal(entry.fixedHue, true, name + " must not be hue-shifted by the active theme.");
+      }
+      for (const entry of entries) {
+        assert.equal(entry.fixedHue, true, entry.name + " must use its preset-fixed hue.");
+        const color = { hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness };
+        if (stableCelestialColors[entry.name]) {
+          assert.deepEqual(color, stableCelestialColors[entry.name],
+            entry.name + " must keep the same body/trail colour in every moon tier.");
+        } else {
+          stableCelestialColors[entry.name] = color;
+        }
+      }
+    }
+    assert.equal(Object.keys(stableCelestialColors).filter(name =>
+      celestialColorsByTier.Heavy.some(body => body.name === name && body.moon)).length, 55,
+      "All 55 Solar System moons must have stable colour assignments.");
+
+    // The engine must draw each trail from the exact body colour, at the established 58% opacity.
+    await page.evaluate(() => { window.__gravityTrailStrokeStyles.length = 0; });
+    await page.locator("#play").click();
+    await page.waitForTimeout(140);
+    await page.locator("#play").click();
+    const trailsEnabled = await page.locator("#trails").isChecked();
+    assert.equal(trailsEnabled, true, "Solar System trail rendering must be enabled for the colour test.");
+    const renderedTrailStyles = await page.evaluate(() => {
+      const context = document.createElement("canvas").getContext("2d");
+      return Array.from(new Set(window.__gravityTrailStrokeStyles.map(style => {
+        context.fillStyle = style;
+        return context.fillStyle.replace(/\s+/g, "");
+      })));
+    });
+    const expectedTrailStyles = await page.evaluate(colors => {
+      const context = document.createElement("canvas").getContext("2d");
+      return colors.map(color => {
+        context.fillStyle = "hsla(" + color.hue + "," + color.saturation + "," +
+          color.lightness + ",0.58)";
+        return context.fillStyle.replace(/\s+/g, "");
+      });
+    }, celestialColorsByTier.Heavy.map(entry => ({
+      hue: entry.hue, saturation: entry.saturation, lightness: entry.lightness
+    })));
+    assert(expectedTrailStyles.every(style => renderedTrailStyles.includes(style)),
+      "Every Sun, planet and moon trail must use its matching body colour at 58% opacity. " +
+      "Captured strokes: " + JSON.stringify(renderedTrailStyles) + ". Missing: " +
+      JSON.stringify(expectedTrailStyles.filter(style => !renderedTrailStyles.includes(style))));
+    const expectedEarthMoonTrailStyle = await page.evaluate(color => {
+      const context = document.createElement("canvas").getContext("2d");
+      context.fillStyle = "hsla(" + color.hue + "," + color.saturation + "," +
+        color.lightness + ",0.58)";
+      return context.fillStyle.replace(/\s+/g, "");
+    }, expectedEarthMoonColor);
+    assert(renderedTrailStyles.includes(expectedEarthMoonTrailStyle),
+      "Earth's Moon trail must be rendered in yellow at the established 58% opacity.");
+    console.log("Solar System approved Sun/planet palette, stable moon colours, matching trails:",
+      JSON.stringify({ controls: moonTierUi, celestialBodies: Object.keys(stableCelestialColors).length,
+        moonCount: expectedMoonCounts.Heavy, capturedTrailStyles: renderedTrailStyles.length }));
+
+    // Trail rendering requires advancing the simulation. Reset the preset,
+    // then pause playback for the independent added-body force test below.
+    // A standard preset must autoplay from its saved epoch, so its clock is
+    // expected to advance before this test pauses it.
+    await page.locator("#reset").click();
+    await page.locator("#play").click();
+    await page.waitForFunction(() => {
+      const hud = document.querySelector("#hud")?.textContent || "";
+      const playLabel = document.querySelector("#play")?.textContent || "";
+      return hud.includes("64 bodies") && playLabel === "Play";
+    });
+
+    const earthSizing = await page.evaluate(() => {
+      const definition = window.GravitySimulatorPresets["Solar System (24 Dec 2026)"];
+      const ep = window.SOLAR_SYSTEM_EPHEMERIS;
+      const sourceEarth = ep.bodies.find(body => body.name === "Earth");
+      const nativeBodies = definition.createBodies({
+        mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+          return { name, m: mass, x, y, z, vx, vy, vz, visualRadius };
+        }
+      });
+      const earth = nativeBodies.find(body => body.name === "Earth");
+      const sizing = definition.estimateAddedBodySizing(24);
+      return {
+        earthMassUnits: sourceEarth.massUnits,
+        earthRadiusUnits: earth.solidRadius,
+        addedBodyRadiusUnits: sizing.physicalRadiusUnits,
+        earthDrawnRadius: earth.visualRadius,
+        addedBodyDrawnRadius: sizing.visualRadius,
+        collisionRadiusMode: definition.settings.collision.addedBodyRadiusMode,
+        assumedDensityKgM3: definition.settings.addedBodyDensityKgM3
+      };
+    });
+    assert(Math.abs(earthSizing.addedBodyRadiusUnits / earthSizing.earthRadiusUnits - 1) < 0.001,
+      "A 24-unit added body should have approximately Earth's physical radius: " + JSON.stringify(earthSizing));
+    assert(Math.abs(earthSizing.addedBodyDrawnRadius / earthSizing.earthDrawnRadius - 1) < 0.001,
+      "A 24-unit added body should be drawn at approximately Earth's native radius: " + JSON.stringify(earthSizing));
+    assert.equal(earthSizing.collisionRadiusMode, "physical",
+      "Solar System added bodies must use physical collision radii.");
+    await page.evaluate(() => {
+      const model = window.GravityPhysicsModels.newtonian;
+      window.__gravityOriginalCompute = model.computeAccelerations;
+      window.__gravityPhysicsCaptures = [];
+      model.computeAccelerations = function (q) {
+        window.__gravityOriginalCompute(q);
+        window.__gravityPhysicsCaptures.push(q.bodies.map(b => ({
+          name: b.name, m: b.m, x: b.x, y: b.y, z: b.z, ax: b.ax, ay: b.ay, az: b.az,
+          solidRadius: b.solidRadius
+        })));
+      };
+    });
+    const earthCurrentState = await page.evaluate(() => {
+      const earth = window.GravitySimulator.snapshot().bodies.find(body => body.name === "Earth");
+      if (!earth) throw new Error("Earth is missing from the active Solar System preset.");
+      return { x: earth.x, y: earth.y, z: earth.z };
+    });
+    await page.locator("#m").fill("24");
+    await page.locator("#name").fill("Entered mass probe");
+    await page.locator("#x").fill(String(earthCurrentState.x + 1));
+    await page.locator("#y").fill(String(earthCurrentState.y));
+    await page.locator("#z").fill(String(earthCurrentState.z));
+    await page.locator("#vx").fill("0");
+    await page.locator("#vy").fill("0");
+    await page.locator("#vz").fill("0");
+    await page.locator("#bodyColor").evaluate(el => {
+      el.value = "#123abc";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.locator("#add").click();
+    const addedBodyColour = await page.evaluate(() => {
+      const body = window.GravitySimulator.snapshot().bodies.find(item => item.name === "Entered mass probe");
+      return body && {
+        hue: body.hue,
+        saturation: body.colorSaturation,
+        lightness: body.colorLightness,
+        fixedHue: body.fixedHue,
+        nextColor: document.querySelector("#bodyColor")?.value
+      };
+    });
+    assert(addedBodyColour, "The added body was not found for its colour check.");
+    assert.equal(addedBodyColour.fixedHue, true, "A manually chosen body colour must not be changed by the theme.");
+    assert(Math.abs(addedBodyColour.hue - 225.88235) < 0.01, "The colour picker hue was not applied to the new body.");
+    assert.equal(addedBodyColour.saturation, "82.52%", "The colour picker saturation was not applied.");
+    assert.equal(addedBodyColour.lightness, "40.39%", "The colour picker lightness was not applied.");
+    assert.notEqual(addedBodyColour.nextColor, "#123abc", "The next-body palette should advance after adding a body.");
+    await page.locator("#step").click();
+    const massBoxForce = await page.evaluate(() => {
+      const first = window.__gravityPhysicsCaptures[0] || [];
+      const earth = first.find(body => body.name === "Earth");
+      const added = first.find(body => body.name === "Entered mass probe");
+      if (!earth || !added) return null;
+      const pair = [
+        { m: earth.m, x: earth.x, y: earth.y, z: earth.z, ax: 0, ay: 0, az: 0 },
+        { m: added.m, x: added.x, y: added.y, z: added.z, ax: 0, ay: 0, az: 0 }
+      ];
+      window.__gravityOriginalCompute({ bodies: pair, G: 1, softening: 0 });
+      return {
+        enteredMassUnits: added.m,
+        earthMassUnits: earth.m,
+        separationUnits: Math.hypot(added.x - earth.x, added.y - earth.y, added.z - earth.z),
+        earthAccelerationFromAddedBody: pair[0].ax,
+        addedAccelerationFromEarth: pair[1].ax,
+        addedSolidRadius: added.solidRadius
+      };
+    });
+    assert(massBoxForce, "The added mass probe did not reach the force calculation.");
+    assert.equal(massBoxForce.enteredMassUnits, 24,
+      "The mass box must be passed directly as the body's gravitational mass.");
+    assert(Math.abs(massBoxForce.separationUnits - 1) < 1e-9,
+      "The test pair must be separated by one simulator length unit.");
+    assert(Math.abs(massBoxForce.earthAccelerationFromAddedBody - 24) < 1e-8,
+      "A 24-unit body at 1-unit separation must produce 24 acceleration units on Earth.");
+    assert(Math.abs(massBoxForce.addedAccelerationFromEarth + massBoxForce.earthMassUnits) < 1e-8,
+      "The added body's acceleration must use Earth's actual simulator mass.");
+    assert(Math.abs(massBoxForce.addedSolidRadius - earthSizing.addedBodyRadiusUnits) < 1e-9,
+      "Added-body physical collision radius must match its mass/density radius.");
+    console.log("Solar System added-body mass/radius:", JSON.stringify({ earthSizing, massBoxForce }));
+
+    // Verify the Sun–Earth–Moon preset uses the same 3 px floor for its
+    // native bodies and added bodies, then verify the added-body radius grows
+    // with the preset's physical ×20 display factor when zoomed in.
+    await page.locator("#preset").selectOption({ value: "Sun – Earth – Moon (23 Dec 2026)" });
+    await page.waitForFunction(() => (document.querySelector("#hud")?.textContent || "").includes("3 bodies"));
+    const semClassification = await page.evaluate(() => {
+      const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
+      const bodies = definition.createBodies({
+        mk(name, mass, x, y, vx, vy, hue, z, vz, visualRadius) {
+          return { name, mass, x, y, vx, vy, hue, z, vz, visualRadius };
+        }
+      });
+      const sizing = definition.estimateAddedBodySizing(1);
+      return {
+        bodyFlags: bodies.map(body => ({
+          name: body.name,
+          star: body.star === true,
+          planet: body.planet === true,
+          moon: body.moon === true
+        })),
+        visualScale: definition.settings.addedBodyVisualScale,
+        minimumScreenRadius: definition.settings.addedBodyMinScreenRadius,
+        estimatedPhysicalRadiusUnits: sizing.physicalRadiusUnits,
+        estimatedVisualRadius: sizing.visualRadius,
+        scaleRatio: sizing.visualRadius / sizing.physicalRadiusUnits
+      };
+    });
+    assert.deepEqual(semClassification.bodyFlags, [
+      { name: "Sun", star: true, planet: false, moon: false },
+      { name: "Earth", star: false, planet: true, moon: false },
+      { name: "Moon", star: false, planet: false, moon: true }
+    ], "Sun–Earth–Moon native bodies must use the shared star/planet/moon rendering rules.");
+    assert.equal(semClassification.visualScale, 20, "Sun–Earth–Moon added-body visual factor must remain ×20.");
+    assert.equal(semClassification.minimumScreenRadius, 3, "Sun–Earth–Moon added-body minimum screen radius must remain 3 px.");
+    assert(Math.abs(semClassification.scaleRatio - 20) < 1e-10,
+      "Added-body visual radius must be physical radius ×20.");
+
+    await page.evaluate(() => { window.__gravityBodyDiscs = []; });
+    await page.locator("#follow").selectOption("sel");
+    await page.locator("#m").fill("1");
+    await page.locator("#name").fill("Scale probe");
+    await page.locator("#x").fill("200000");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#vx").fill("0");
+    await page.locator("#vy").fill("0");
+    await page.locator("#vz").fill("0");
+    await page.locator("#add").click();
+    for (let i = 0; i < 12; i++) await page.locator("#zin").click();
+    await page.waitForTimeout(120);
+    const addedBodyRendering = await page.evaluate(() => {
+      const canvas = document.querySelector("#c");
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const hud = document.querySelector("#hud")?.textContent || "";
+      const zoomMatch = hud.match(/zoom\s+([0-9.]+)×/);
+      const zoom = zoomMatch ? Number(zoomMatch[1]) : NaN;
+      const definition = window.GravitySimulatorPresets["Sun – Earth – Moon (23 Dec 2026)"];
+      const sizing = definition.estimateAddedBodySizing(1);
+      const discs = (window.__gravityBodyDiscs || []).filter(d =>
+        Math.abs(d.x - cx) < 2 && Math.abs(d.y - cy) < 2 && d.radius >= 2.5
+      );
+      return {
+        zoom,
+        canvasCenter: [cx, cy],
+        expectedRadius: sizing.visualRadius * zoom,
+        measuredCenterDiscRadii: discs.map(d => d.radius),
+        hud
+      };
+    });
+    assert(Number.isFinite(addedBodyRendering.zoom) && addedBodyRendering.zoom > 3,
+      "Scale probe must be sufficiently zoomed for its physical radius to exceed the 3 px minimum.");
+    assert(addedBodyRendering.measuredCenterDiscRadii.some(r =>
+      Math.abs(r - addedBodyRendering.expectedRadius) <= Math.max(1, addedBodyRendering.expectedRadius * 0.06)
+    ), "Added body was not rendered at its calculated ×20 physical radius: " + JSON.stringify(addedBodyRendering));
+    console.log("Sun–Earth–Moon added-body scale:", JSON.stringify({
+      classification: semClassification,
+      rendering: addedBodyRendering
+    }));
+
+    await page.locator("#readme").click();
+    assert.equal(await page.locator("#readmeDialog").evaluate(el => el.open), true,
+      "Read-me dialog did not open.");
+    await page.locator("#closeReadme").click();
+    assert.equal(await page.locator("#readmeDialog").evaluate(el => el.open), false,
+      "Read-me dialog did not close.");
+
+    // Dragging a selected body must use the same position-only update path as the coordinate boxes.
+    currentPresetUnderTest = "selected-body drag";
+    await page.evaluate(() => {
+      window.GravitySimulator.startEmpty("Binary star and a planet");
+      document.querySelector("#follow").value = "none";
+    });
+    await page.locator("#name").fill("Selected drag probe");
+    await page.locator("#m").fill("3.5");
+    await page.locator("#x").fill("0");
+    await page.locator("#y").fill("0");
+    await page.locator("#z").fill("0");
+    await page.locator("#vx").fill("0.125");
+    await page.locator("#vy").fill("-0.25");
+    await page.locator("#vz").fill("0.375");
+    await page.locator("#add").click();
+    const dragControls = await page.evaluate(() => ({
+      placeChecked: document.querySelector("#place").checked,
+      moveControlExists: !!document.querySelector("#moveSelected"),
+      selectedLabel: document.querySelector("#sel").textContent,
+      moveLabel: document.querySelector('label[for="moveSelected"]')?.textContent || "",
+      moveInstructions: Array.from(document.querySelectorAll(".hint")).map(el => el.textContent)
+        .find(text => text.includes("z coordinate comes from the z box")) || ""
+    }));
+    assert.equal(dragControls.placeChecked, false,
+      "Place by dragging must be off for selected-body movement.");
+    assert.equal(dragControls.moveControlExists, true,
+      "A separate selected-body drag checkbox must be available.");
+    assert(dragControls.selectedLabel.includes("Selected drag probe"),
+      "The drag probe must be selected before dragging.");
+    assert(dragControls.moveInstructions.includes("mass and velocity remain unchanged"),
+      "The selected-body drag instructions must explain that mass and velocity are preserved.");
+    const beforeSelectedDrag = await page.evaluate(() => {
+      const body = window.GravitySimulator.snapshot().bodies[0];
+      return { id: body.id, name: body.name, m: body.m, x: body.x, y: body.y, z: body.z,
+        vx: body.vx, vy: body.vy, vz: body.vz, hue: body.hue, fixedHue: body.fixedHue };
+    });
+    await page.locator("#z").fill("7");
+    await page.locator("#moveSelected").check();
+    const canvasBox = await page.locator("#c").boundingBox();
+    assert(canvasBox && canvasBox.width > 0 && canvasBox.height > 0,
+      "The canvas must have a usable size for the selected-body drag test.");
+    const startX = canvasBox.x + canvasBox.width / 2;
+    const startY = canvasBox.y + canvasBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 96, startY + 42, { steps: 5 });
+    await page.mouse.up();
+    const afterSelectedDrag = await page.evaluate(() => {
+      const bodies = window.GravitySimulator.snapshot().bodies;
+      const body = bodies.find(item => item.name === "Selected drag probe");
+      return { count: bodies.length, body: body && {
+        id: body.id, name: body.name, m: body.m, x: body.x, y: body.y, z: body.z,
+        vx: body.vx, vy: body.vy, vz: body.vz, hue: body.hue, fixedHue: body.fixedHue
+      }, form: {
+        x: document.querySelector("#x").value,
+        y: document.querySelector("#y").value,
+        z: document.querySelector("#z").value
+      }};
+    });
+    assert.equal(afterSelectedDrag.count, 1,
+      "Dragging a selected body must move it, not create another body.");
+    assert(afterSelectedDrag.body, "The selected body must still exist after dragging.");
+    assert.equal(afterSelectedDrag.body.id, beforeSelectedDrag.id,
+      "Dragging must preserve the selected body's identity.");
+    assert.equal(afterSelectedDrag.body.name, beforeSelectedDrag.name,
+      "Dragging must preserve the selected body's name.");
+    assert.equal(afterSelectedDrag.body.m, beforeSelectedDrag.m,
+      "Dragging must preserve the selected body's mass.");
+    assert(Math.hypot(afterSelectedDrag.body.x - beforeSelectedDrag.x,
+      afterSelectedDrag.body.y - beforeSelectedDrag.y) > 0.001,
+      "Dragging must change the selected body's x-y position.");
+    assert.equal(afterSelectedDrag.body.z, 7,
+      "Dragging must set the selected body's z coordinate from the z box.");
+    assert.deepEqual(
+      { vx: afterSelectedDrag.body.vx, vy: afterSelectedDrag.body.vy, vz: afterSelectedDrag.body.vz },
+      { vx: beforeSelectedDrag.vx, vy: beforeSelectedDrag.vy, vz: beforeSelectedDrag.vz },
+      "Dragging must preserve all three velocity components."
+    );
+    assert.equal(afterSelectedDrag.body.hue, beforeSelectedDrag.hue,
+      "Dragging must preserve the selected body's colour.");
+    assert.equal(afterSelectedDrag.body.fixedHue, beforeSelectedDrag.fixedHue,
+      "Dragging must preserve the selected body's fixed-colour state.");
+    assert.equal(Number(afterSelectedDrag.form.z), 7,
+      "The z box must display the new z coordinate after the drag.");
+
+    assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
+    assert.deepEqual(failedRequests, [], "Failed browser requests.");
+    assert.deepEqual(badScriptResponses, [], "A JavaScript module returned an HTTP error.");
+
+    console.log(JSON.stringify({
+      result: "PASS",
+      startup,
+      canvasByPreset,
+      browserErrors: pageErrors,
+      failedRequests,
+      badScriptResponses
+    }, null, 2));
+  } catch (error) {
+    try {
+      await page.screenshot({ path: "browser-smoke-failure.png", fullPage: true });
+    } catch {}
+    console.error("BROWSER SMOKE TEST FAILED");
+    console.error(error.stack || error);
+    console.error(JSON.stringify({
+      pageErrors,
+      failedRequests,
+      badScriptResponses,
+      consoleErrors,
+      currentPresetUnderTest,
+      browserState: await page.evaluate(() => ({
+        selectedValue: document.querySelector("#preset")?.value || "",
+        hud: document.querySelector("#hud")?.textContent || "",
+        presetOptions: Array.from(document.querySelector("#preset")?.options || []).map(o => ({ value: o.value, label: o.textContent })),
+        canvasWidth: document.querySelector("#c")?.width || 0,
+        canvasHeight: document.querySelector("#c")?.height || 0
+      })).catch(() => null),
+      currentUrl: page.url()
+    }, null, 2));
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+})();

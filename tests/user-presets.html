@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>User Presets Test Bench · Gravity Simulator 3D</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;background:#080d19;color:#e8eefb}
+*{box-sizing:border-box}body{margin:0;padding:24px}
+header{max-width:1180px;margin:0 auto 16px}
+h1{font-size:22px;margin:0 0 4px}p{color:#aab8d2;margin:5px 0}
+.note{border:1px solid #495a7b;background:#121d31;border-radius:8px;padding:10px 12px;margin:12px 0}
+button{border:1px solid #6579a0;background:#26375a;color:#fff;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+#test-results{max-width:1180px;margin:12px auto;padding:10px 14px;border:1px solid #354565;border-radius:8px;min-height:44px;background:#0e1728}
+#test-results[data-result="pass"]{border-color:#3e9b71}
+#test-results[data-result="fail"]{border-color:#d45e67}
+#test-log{max-width:1180px;margin:10px auto 16px;padding-left:22px}
+#test-log li{margin:3px 0}#test-log .pass{color:#8ce0b1}#test-log .fail{color:#ff9da5}
+iframe{display:block;width:100%;height:76vh;min-height:620px;border:1px solid #435574;border-radius:8px;background:#03040d}
+.small{font-size:12px;color:#8e9db9}
+</style>
+</head>
+<body>
+<header>
+  <h1>User Presets Test Bench</h1>
+  <p>This page embeds the actual simulator from this branch. Automated checks exercise the visible My presets controls and browser-local storage.</p>
+  <div class="note"><strong>Isolated test data:</strong> the test creates one temporary preset named <code>__user_presets_browser_test__</code>, verifies it survives a reload, then deletes it. Other saved presets are not modified. This page is not part of the production deployment.</div>
+  <button id="run-tests" type="button" disabled>Run user-presets tests</button>
+  <span id="ready" class="small">Loading simulator…</span>
+</header>
+<div id="test-results" data-result="idle" role="status">No tests run yet.</div>
+<ol id="test-log"></ol>
+<iframe id="simulator" title="Gravity Simulator 3D test instance" src="../index.html"></iframe>
+<script>
+(function(){
+"use strict";
+var frame=document.getElementById("simulator");
+var runButton=document.getElementById("run-tests");
+var ready=document.getElementById("ready");
+var results=document.getElementById("test-results");
+var log=document.getElementById("test-log");
+var TEST_NAME="__user_presets_browser_test__";
+var KEY="gravitySimulator.userPresets.v1";
+function delay(ms){return new Promise(function(resolve){setTimeout(resolve,ms)})}
+function waitFor(fn,label,timeout){
+  timeout=timeout||12000;
+  var start=Date.now();
+  return new Promise(function(resolve,reject){
+    (function poll(){
+      try{if(fn())return resolve()}
+      catch(e){}
+      if(Date.now()-start>timeout)return reject(new Error("Timed out waiting for "+label));
+      setTimeout(poll,50);
+    })();
+  });
+}
+function frameWindow(){return frame.contentWindow}
+function frameDocument(){return frameWindow().document}
+async function readyApp(){
+  await waitFor(function(){
+    var w=frameWindow();
+    return w&&w.GravitySimulator&&w.GravityUserPresets&&w.GravitySimulatorPresets&&
+      frameDocument().getElementById("myPresetsHost")&&frameDocument().getElementById("myPresets")&&frameDocument().getElementById("myPresetsToggle")&&frameDocument().getElementById("myPresetsPanel")&&frameDocument().getElementById("presetFileLocation");
+  },"simulator and My presets modules");
+}
+function check(condition,message){
+  if(!condition)throw new Error(message);
+  var item=document.createElement("li");item.className="pass";item.textContent="✓ "+message;log.appendChild(item);
+}
+function getPanel(){
+  var panel=frameDocument().getElementById("myPresetsPanel");
+  if(!panel)throw new Error("My presets panel was not created.");
+  if(!panel.open)frameDocument().getElementById("myPresetsToggle").click();
+  return panel;
+}
+function findPresetRow(name){
+  var rows=Array.from(frameDocument().querySelectorAll("#myPresetList > li"));
+  return rows.find(function(row){return row.firstElementChild&&row.firstElementChild.textContent===name});
+}
+function setField(id,value){frameDocument().getElementById(id).value=String(value)}
+function choosePreset(name){
+  var d=frameDocument(),select=d.getElementById("preset");
+  var option=Array.from(select.options).find(function(o){return o.value===name});
+  if(!option)throw new Error("Built-in preset not found: "+name);
+  select.value=name;var EventCtor=frameWindow().Event;select.dispatchEvent(new EventCtor("change",{bubbles:true}));
+}
+function copyBodyState(b){
+  return {name:b.name,m:b.m,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,hue:b.hue,visualRadius:b.visualRadius};
+}
+async function reloadSimulator(){
+  await new Promise(function(resolve,reject){
+    var timer=setTimeout(function(){reject(new Error("Simulator iframe reload timed out."))},15000);
+    frame.addEventListener("load",function(){
+      clearTimeout(timer);
+      readyApp().then(resolve,reject);
+    },{once:true});
+    frameWindow().location.reload();
+  });
+}
+async function runTests(){
+  runButton.disabled=true;log.textContent="";results.dataset.result="running";results.textContent="Running browser tests…";
+  try{
+    await readyApp();
+    var w=frameWindow(),d=frameDocument(),sim=w.GravitySimulator,store=w.GravityUserPresets;
+    w.confirm=function(){return true};
+    if(d.getElementById("play").textContent.trim()==="Pause")d.getElementById("play").click();
+    // Remove only this test's stale record from a previously interrupted run.
+    if(store.names().indexOf(TEST_NAME)>=0){store.remove(TEST_NAME);sim.refreshPresets()}
+    var builtInName="Solar System (24 Dec 2026)";
+    choosePreset(builtInName);
+    await waitFor(function(){return sim.snapshot().bodies.length===64},"64-body Solar System preset");
+    check(d.getElementById("play").textContent==="Pause","Loading a built-in preset from a paused simulation starts playback.");
+    var baseDefinition=w.GravitySimulatorPresets[builtInName];
+    var original=sim.snapshot();
+    check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
+    check(original.bodies.length===64,"Started from the full 64-body Solar System configuration.");
+
+    // Add a distinctive body through the normal editor controls.
+    var sun=original.bodies.find(function(b){return b.name==="Sun"});
+    setField("m",0.01);setField("name","User preset test body");
+    setField("x",sun.x+123456.75);setField("y",sun.y+23456.5);setField("z",sun.z+3456.25);
+    setField("vx",0.0125);setField("vy",-0.025);setField("vz",0.0375);
+    d.getElementById("add").click();
+    var afterAdd=sim.snapshot();
+    check(afterAdd.bodies.length===65,"The test body was added through the normal body editor.");
+
+    // Built-in names must be rejected by the visible save interface.
+    var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
+    nameInput.value=builtInName;save.click();
+    check(panel.querySelector("#presetGuideStatus").textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
+
+    nameInput.value=TEST_NAME;save.click();
+    check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"The UI saves a user preset.");
+    check(store.names().indexOf(TEST_NAME)>=0,"Saved preset is registered in the current browser.");
+    var mainPresetSelect=d.getElementById("preset");
+    var presetGroups=Array.from(mainPresetSelect.children).filter(function(node){return node.tagName==="OPTGROUP"});
+    check(presetGroups.length===2&&presetGroups[0].label==="System presets"&&presetGroups[1].label==="Your saved presets","The right-panel dropdown separates system presets from saved user presets.");
+    var studioHost=d.getElementById("myPresetsHost"),mainPresetPicker=d.getElementById("presetPicker"),presetCaption=mainPresetPicker&&mainPresetPicker.querySelector("label strong");
+    check(!!mainPresetPicker&&studioHost.nextElementSibling===mainPresetPicker&&mainPresetPicker.contains(mainPresetSelect)&&!!presetCaption&&presetCaption.textContent==="Preset","The bold Preset caption and main dropdown sit directly underneath the Universe Studio launcher.");
+    check(sim.currentPresetName()===TEST_NAME&&mainPresetSelect.selectedIndex===0&&mainPresetSelect.value===""&&mainPresetSelect.options[0].textContent===TEST_NAME,"The right-panel selector stays at the top and honestly identifies the active saved universe without scrolling down to it.");
+    check(Array.from(presetGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(presetGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Built-in systems appear first and the new user preset appears underneath them.");
+    var studioBase=panel.querySelector("#presetGuideBase");
+    var studioGroups=Array.from(studioBase.children).filter(function(node){return node.tagName==="OPTGROUP"});
+    check(studioGroups.length===2&&studioGroups[0].label==="System presets"&&studioGroups[1].label==="Your saved presets","Section 01 groups system presets first and saved user presets last.");
+    check(Array.from(studioGroups[0].children).some(function(o){return o.tagName==="OPTION"&&o.value===builtInName;})&&Array.from(studioGroups[1].children).some(function(o){return o.tagName==="OPTION"&&o.value===TEST_NAME;}),"Section 01 lists the complete built-in systems before any saved user presets.");
+    var preferredStudioBase=Array.from(studioGroups[0].children).find(function(o){
+      var definition=w.GravitySimulatorPresets[o.value],physics=definition&&definition.settings&&definition.settings.physics;
+      return physics&&Number(physics.softening)===0.04;
+    });
+    check(!!preferredStudioBase&&studioBase.value===preferredStudioBase.value,"Section 01 defaults to a built-in preset with squared softening 0.04 while a saved universe is active.");
+    var portableText=store.exportFile();
+    var portableData=JSON.parse(portableText);
+    check(portableData.format==="gravity-simulator-user-presets"&&portableData.version===1&&portableData.presets[TEST_NAME].bodies.length===65,"The portable JSON file contains a versioned copy of all saved body states.");
+    store.remove(TEST_NAME);
+    check(store.names().indexOf(TEST_NAME)<0&&!JSON.parse(store.exportFile()).presets[TEST_NAME],"Deleting a preset removes it from the exported file data.");
+    store.importFile(portableText);
+    sim.refreshPresets();
+    w.GravityUserPresetsUI.refresh();
+    check(store.names().indexOf(TEST_NAME)>=0&&w.GravitySimulatorPresets[TEST_NAME].userPreset,"Importing the JSON file restores the preset to the simulator registry.");
+    check(Array.from(panel.querySelector("#presetGuideSaved").options).some(function(o){return o.value===TEST_NAME;})&&!!findPresetRow(TEST_NAME),"Importing a JSON file refreshes the Studio saved-universe selector and list.");
+    var badFileRejected=false;
+    try{store.importFile("not valid json")}catch(e){badFileRejected=true}
+    check(badFileRejected&&store.names().indexOf(TEST_NAME)>=0,"A damaged JSON file is rejected without deleting existing presets.");
+    check(!!d.getElementById("presetFileLocation")&&!!d.getElementById("presetFileExport")&&!!d.getElementById("presetFileImport"),"Universe Studio provides persistent-file, import and backup controls.");
+    var stored=JSON.parse(w.localStorage.getItem(KEY));
+    check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
+    check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
+
+    // The in-simulator Studio can reopen a saved user preset directly.
+    panel.close();
+    var guideButton=d.getElementById("myPresetsToggle");
+    check(!!guideButton,"A single Universe Studio button is visible at the former My presets position.");
+    check(!d.getElementById("presetGuide"),"No separate preset-builder button is added to the right-hand panel.");
+    check(d.getElementById("myPresets").parentElement===d.getElementById("myPresetsHost"),"Universe Studio launcher uses its dedicated Read me mount.");
+    check(d.getElementById("myPresetsHost").parentElement===d.querySelector("aside")&&d.getElementById("myPresetsHost").previousElementSibling.contains(d.getElementById("readme")),"Universe Studio sits directly beneath Read me in the side panel.");
+    guideButton.click();
+    var guideDialog=d.getElementById("myPresetsPanel");
+    check(guideDialog.open,"The preset guide opens as an in-simulator dialog.");
+    check(/Mass \(m\)/.test(guideDialog.textContent)&&/velocity/i.test(guideDialog.textContent)&&guideDialog.textContent.indexOf("Place by dragging")>=0,"The guide explains mass, 3D velocity and drag placement.");
+    check(/press Play/i.test(guideDialog.textContent)&&/starts paused/i.test(guideDialog.textContent),"The guide reminds users that an empty system starts paused and needs Play pressed.");
+    var savedChoice=guideDialog.querySelector("#presetGuideSaved");
+    check(Array.from(savedChoice.options).some(function(o){return o.value===TEST_NAME;}),"The guide lists the saved user preset.");
+    savedChoice.value=TEST_NAME;
+    if(d.getElementById("play").textContent==="Pause")d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","The saved-universe load test begins with playback paused.");
+    guideDialog.querySelector("#presetGuideLoadSaved").click();
+    var mainAfterStudioLoad=d.getElementById("preset");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
+    check(d.getElementById("play").textContent==="Pause","Loading a saved preset from Universe Studio automatically resumes playback.");
+    check(!guideDialog.open,"Loading a saved preset closes the guide.");
+
+    // Section 01 must load the complete selected preset; Start with empty space remains separate.
+    guideButton.click();
+    guideDialog=d.getElementById("myPresetsPanel");
+    var baseChoice=guideDialog.querySelector("#presetGuideBase");
+    var otherBuiltIn=Array.from(baseChoice.options).map(function(o){return o.value;}).find(function(name){
+      return name!==builtInName&&w.GravitySimulatorPresets[name]&&!w.GravitySimulatorPresets[name].userPreset;
+    });
+    check(!!otherBuiltIn,"Section 01 offers another built-in preset to load.");
+    var priorPreset=sim.currentPresetName();
+    var priorBaseChoice=baseChoice.value;
+    check(priorPreset===TEST_NAME&&priorBaseChoice===preferredStudioBase.value&&!w.GravitySimulatorPresets[priorBaseChoice].userPreset,"When a saved universe is active, Section 01 defaults to the built-in system with squared softening 0.04.");
+    w.confirm=function(){return false};
+    baseChoice.value=otherBuiltIn;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===priorPreset&&baseChoice.value===priorBaseChoice,"Canceling a preset change preserves the current universe and restores the 0.04-softening base selection.");
+    w.confirm=function(){return true};
+    baseChoice.value=otherBuiltIn;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
+    check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
+    check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
+
+    // Section 01 also loads complete saved user universes and must resume them.
+    guideButton.click();
+    guideDialog=d.getElementById("myPresetsPanel");
+    baseChoice=guideDialog.querySelector("#presetGuideBase");
+    baseChoice.value=TEST_NAME;
+    baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Section 01 automatically starts playback when loading a saved user preset, even from a running simulation.");
+
+    // The main right-panel dropdown must also resume when it loads a saved preset.
+    var mainSavedChoice=d.getElementById("preset");
+    d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","Playback is paused before selecting a saved preset from the main dropdown.");
+    mainSavedChoice.value=TEST_NAME;
+    mainSavedChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(sim.currentPresetName()===TEST_NAME&&d.getElementById("play").textContent==="Pause"&&sim.snapshot().bodies.length===65,"Selecting a saved preset from the right-panel dropdown automatically resumes playback.");
+
+    // Reload proves registration happens from localStorage at startup.
+    await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
+    check(store.names().indexOf(TEST_NAME)>=0,"The user preset is restored after a full page reload.");
+    check(Array.from(d.getElementById("preset").options).some(function(o){return o.value===TEST_NAME;}),"The restored preset appears in the main preset selector.");
+
+    // Load through the visible panel and compare the saved physical state.
+    panel=getPanel();
+    var row=findPresetRow(TEST_NAME);
+    check(!!row,"The restored preset appears in the My presets list.");
+    d.getElementById("play").click();
+    check(d.getElementById("play").textContent==="Play","Playback is paused before reopening a saved universe from the Studio list.");
+    row.querySelector("button").click();
+    var loaded=sim.snapshot();
+    var mainAfterListLoad=d.getElementById("preset");
+    check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent===TEST_NAME,"The saved-universe list loads the user preset while the right-panel selector remains at the top.");
+    check(d.getElementById("play").textContent==="Pause","Opening a saved universe from the Studio list automatically resumes playback.");
+    check(loaded.bodies.length===65,"Loading restores the exact body count.");
+    var expected=stored[TEST_NAME].bodies;
+    var loadedProbe=loaded.bodies.find(function(b){return b.name==="User preset test body"});
+    var storedProbe=expected.find(function(b){return b.name==="User preset test body"});
+    check(!!loadedProbe&&JSON.stringify(copyBodyState(loadedProbe))===JSON.stringify(copyBodyState(storedProbe)),"Loading restores the test body's mass, 3D position, 3D velocity and display state.");
+    check(!d.querySelector(".solar-system-moon-tiers"),"The user copy keeps the selected moons without showing the built-in tier selector.");
+
+    // Replace the same preset with one additional body.
+    setField("m",0.02);setField("name","Replacement test body");
+    setField("x",loadedProbe.x+34567.5);setField("y",loadedProbe.y-4567.25);setField("z",loadedProbe.z+987.5);
+    setField("vx",-0.01);setField("vy",0.02);setField("vz",-0.03);
+    d.getElementById("add").click();
+    panel=getPanel();nameInput=panel.querySelector("#myPresetName");save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
+    nameInput.value=TEST_NAME;save.click();
+    check(panel.querySelector("#presetGuideStatus").textContent.indexOf("Saved")===0,"Saving an existing name replaces it after confirmation.");
+    stored=JSON.parse(w.localStorage.getItem(KEY));
+    check(stored[TEST_NAME].bodies.length===66,"Replacement stores the updated 66-body configuration.");
+
+    await reloadSimulator();w=frameWindow();d=frameDocument();sim=w.GravitySimulator;store=w.GravityUserPresets;w.confirm=function(){return true};
+    check(store.names().indexOf(TEST_NAME)>=0,"The replaced preset also survives a second reload.");
+    panel=getPanel();row=findPresetRow(TEST_NAME);row.querySelector("button").click();
+    check(sim.snapshot().bodies.length===66,"The replaced 66-body version loads after reload.");
+
+    // Delete while it is active; current simulation must remain valid until Reset.
+    panel=getPanel();row=findPresetRow(TEST_NAME);
+    var deleteButton=Array.from(row.querySelectorAll("button")).find(function(b){return b.textContent==="Delete"});
+    deleteButton.click();
+    check(store.names().indexOf(TEST_NAME)<0,"Delete removes the user preset from local storage and registration.");
+    check(!w.GravitySimulatorPresets[TEST_NAME],"Deleted preset is removed from the registry.");
+    check(sim.snapshot().bodies.length===66,"The currently running setup remains usable immediately after deleting its preset.");
+    var systemPresetGroup=d.getElementById("preset").querySelector('optgroup[label="System presets"]');
+    var firstBuiltIn=systemPresetGroup.firstElementChild.value;
+    d.getElementById("reset").click();
+    check(d.getElementById("preset").value===firstBuiltIn,"Reset safely falls back to the first built-in preset after deleting the active user preset.");
+    check(sim.snapshot().bodies.length>0,"Reset successfully reloads a valid built-in simulation.");
+
+    // Start from empty space using a chosen base preset, then place a body with exact entered values.
+    guideButton=d.getElementById("myPresetsToggle");
+    guideDialog=d.getElementById("myPresetsPanel");
+    if(!guideDialog.open)guideButton.click();
+    var baseChoice=guideDialog.querySelector("#presetGuideBase");
+    baseChoice.value=firstBuiltIn;
+    guideDialog.querySelector("#presetGuideStartEmpty").click();
+    var emptySnapshot=sim.snapshot();
+    check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
+    check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
+    d.getElementById("reset").click();
+    check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");
+    check(!guideDialog.open,"Starting an empty system closes the guide.");
+
+    setField("name","Empty space test body");setField("m",0.5);
+    setField("x",1.25);setField("y",-2.5);setField("z",3.75);
+    setField("vx",0.1);setField("vy",-0.2);setField("vz",0.3);
+    d.getElementById("add").click();
+    var emptyBody=sim.snapshot().bodies[0];
+    check(sim.snapshot().bodies.length===1,"A body can be added normally after starting with empty space.");
+    check(emptyBody.name==="Empty space test body"&&emptyBody.m===0.5&&emptyBody.x===1.25&&emptyBody.y===-2.5&&emptyBody.z===3.75&&emptyBody.vx===0.1&&emptyBody.vy===-0.2&&emptyBody.vz===0.3,"The empty-space body keeps the entered mass, 3D position and 3D velocity.");
+
+    results.dataset.result="pass";results.textContent="PASS — all user-presets browser checks completed.";
+  }catch(error){
+    var item=document.createElement("li");item.className="fail";item.textContent="✗ "+(error.stack||error.message||String(error));log.appendChild(item);
+    results.dataset.result="fail";results.textContent="FAIL — "+(error.message||String(error));
+  }finally{
+    try{
+      var w=frameWindow();
+      if(w&&w.GravityUserPresets&&w.GravityUserPresets.names().indexOf(TEST_NAME)>=0){
+        w.GravityUserPresets.remove(TEST_NAME);
+        w.GravitySimulator.refreshPresets();
+      }
+    }catch(e){}
+    runButton.disabled=false;
+  }
+}
+runButton.addEventListener("click",runTests);
+frame.addEventListener("load",function(){
+  readyApp().then(function(){ready.textContent="Simulator ready";runButton.disabled=false})
+    .catch(function(e){ready.textContent=e.message});
+});
+if(frame.contentDocument&&frame.contentDocument.readyState==="complete"){
+  readyApp().then(function(){ready.textContent="Simulator ready";runButton.disabled=false})
+    .catch(function(e){ready.textContent=e.message});
+}
+})();
+</script>
+</body>
+</html>
