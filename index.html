@@ -38,7 +38,7 @@ aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:
 /* Collapsible controls drawer: the canvas owns the freed space. */
 #controlsPanel{width:320px;flex:0 0 320px;min-width:0;transition:width .28s ease,flex-basis .28s ease,padding .28s ease,border-width .28s ease,opacity .18s ease,visibility 0s linear 0s}
 #app.panel-collapsed #controlsPanel{width:0;flex-basis:0;padding:0;border-left-width:0;opacity:0;visibility:hidden;overflow:hidden;pointer-events:none;transition:width .28s ease,flex-basis .28s ease,padding .28s ease,border-width .28s ease,opacity .18s ease,visibility 0s linear .28s}
-#panelToggle{position:fixed;z-index:12;top:50%;right:0;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:76px;padding:0;border:1px solid rgba(115,234,255,.82);border-right:0;border-radius:10px 0 0 10px;color:#fff4ff;font-size:27px;line-height:1;background:linear-gradient(155deg,#5b277e,#243d86 62%,#087e91);box-shadow:0 4px 20px rgba(0,0,0,.4),0 0 18px rgba(100,111,255,.28);transition:right .28s ease,filter .16s ease,box-shadow .16s ease}
+#panelToggle{position:fixed;z-index:12;top:50%;right:0;transform:translateY(-50%);display:grid;place-items:center;width:22px;height:70px;padding:0;border:1px solid rgba(115,234,255,.82);border-right:0;border-radius:8px 0 0 8px;color:#fff4ff;font-size:22px;line-height:1;background:linear-gradient(155deg,#5b277e,#243d86 62%,#087e91);box-shadow:0 4px 20px rgba(0,0,0,.4),0 0 18px rgba(100,111,255,.28);transition:right .28s ease,filter .16s ease,box-shadow .16s ease}
 #panelToggle:hover{filter:brightness(1.2);box-shadow:0 0 22px rgba(93,234,255,.32)}
 #app:not(.panel-collapsed) #panelToggle{right:320px}
 
@@ -147,7 +147,7 @@ aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7e
 aside{width:100%;height:46%;flex:0 0 46%;border-left:0;border-top:1px solid var(--line)}
 #controlsPanel{width:100%;height:46%;flex:0 0 46%}
 #app.panel-collapsed #controlsPanel{width:100%;height:0;flex-basis:0;padding:0;border-top-width:0}
-#panelToggle{top:auto;right:14px;bottom:46%;transform:none;width:64px;height:32px;border-radius:8px 8px 0 0;border-bottom:0}
+#panelToggle{top:auto;right:14px;bottom:46%;transform:none;width:42px;height:30px;border-radius:7px 7px 0 0;border-bottom:0}
 #app:not(.panel-collapsed) #panelToggle{right:14px}
 #app.panel-collapsed #panelToggle{bottom:0}
 }
@@ -235,6 +235,6 @@ aside{width:100%;height:46%;flex:0 0 46%;border-left:0;border-top:1px solid var(
 </aside>
 <button id="panelToggle" type="button" aria-controls="controlsPanel" aria-expanded="false" aria-label="Show controls panel" title="Show controls panel">‹</button>
 </div>
-<script src="bootstrap.js?v=20261231-retro-drawer-1"></script>
+<script src="bootstrap.js?v=20261231-retro-drawer-2"></script>
 </body>
 </html>
