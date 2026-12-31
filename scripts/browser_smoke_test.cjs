@@ -88,15 +88,19 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
-    await page.locator("#panelToggle").click(); // Explicitly pin it open for the rest of the UI suite.
-    await page.mouse.move(700, 450);
-    await page.waitForFunction(() =>
-      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
-    );
     await page.mouse.move(700, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width < 1,
       null, { timeout: 5000 }
+    );
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+    await page.locator("#panelToggle").click(); // Pin it open for the remaining controls suite.
+    await page.mouse.move(700, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() =>
