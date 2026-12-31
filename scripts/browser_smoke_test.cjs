@@ -99,6 +99,20 @@ const EXPECTED_PRESETS = [
     assert(drawerAfterPointerLeaves.panelWidth > 300,
       "Controls must remain available while users work on the canvas.");
 
+    // Closing while the pointer is still at the edge must not immediately
+    // reopen the panel. Leaving the edge zone rearms the next edge reveal.
+    await page.mouse.move(1438, 450);
+    await page.keyboard.press("Escape");
+    await page.mouse.move(1430, 450);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator("#panelToggle").getAttribute("aria-expanded"), "false",
+      "Escape must close the drawer without edge hover reopening it.");
+    await page.mouse.move(700, 450);
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+
 
     // Verify that the in-app Universe Studio guide really serves the selected-body
     // dragging instructions, not merely that the simulator canvas starts.
