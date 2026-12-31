@@ -757,7 +757,7 @@ const EXPECTED_PRESETS = [
 
     // Mobile layout opens controls from the bottom while retaining a usable canvas.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height > 300);
+    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height > 350);
     const mobileOpen = await page.evaluate(() => ({
       panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
       stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
