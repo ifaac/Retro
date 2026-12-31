@@ -17,7 +17,7 @@ The C++/WebAssembly prototype that existed separately in the source repository a
 
 ## Full-screen controls
 
-The controls panel is hidden on first load so the simulation can use the full viewport. Use the arrow tab on the right edge to open the controls; use the arrow again or press Escape to hide them. On narrow screens the controls open from the bottom.
+The controls panel is hidden on first load so the simulation can use the full viewport. On desktop, move the pointer to the far-right edge to reveal it; it retracts when the pointer leaves. Click a control to keep the panel open while adjusting settings, or use the arrow tab to pin it open/closed. Press Escape to hide it. The arrow tab is now a slim edge handle. On touch screens and narrow screens, tap the handle to open or close the bottom drawer.
 
 ## Run locally
 
