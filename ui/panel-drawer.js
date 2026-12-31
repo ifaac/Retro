@@ -12,6 +12,7 @@
   var hoverRevealEnabled = !!(hoverMedia && hoverMedia.matches);
   var pinnedOpen = false;
   var closeTimer = null;
+  var lastPointerDownAt = 0;
   var EDGE_REVEAL_WIDTH = 24;
   var AUTO_HIDE_DELAY_MS = 240;
 
@@ -42,21 +43,46 @@
     closeTimer = root.setTimeout(function () {
       closeTimer = null;
       if (pinnedOpen) return;
-      var active = document.activeElement;
-      if (panel.contains(active) || toggle === active) return;
+      if (panel.contains(document.activeElement)) toggle.focus();
       setVisible(false);
     }, AUTO_HIDE_DELAY_MS);
   }
 
   toggle.addEventListener("click", function () {
     var visible = !app.classList.contains("panel-collapsed");
-    pinnedOpen = !visible;
     cancelAutoHide();
-    setVisible(!visible);
+    if (!visible) {
+      pinnedOpen = true;
+      setVisible(true);
+    } else if (pinnedOpen) {
+      pinnedOpen = false;
+      setVisible(false);
+    } else {
+      pinnedOpen = true;
+    }
   });
 
-  // Moving to the very edge reveals the drawer. It stays open while the
-  // pointer is over the drawer/tab, and retracts when the pointer leaves.
+  // Track pointer interaction so mouse-driven focus does not disable auto-hide.
+  document.addEventListener("pointerdown", function (event) {
+    lastPointerDownAt = Date.now();
+    if (hoverRevealEnabled && event.pointerType !== "touch" &&
+        !app.classList.contains("panel-collapsed") &&
+        event.clientX >= root.innerWidth - EDGE_REVEAL_WIDTH) {
+      pinnedOpen = true;
+      cancelAutoHide();
+    }
+  }, { passive: true });
+
+  // Keyboard focus inside the panel pins it until Escape or the arrow is used.
+  panel.addEventListener("focusin", function () {
+    if (Date.now() - lastPointerDownAt > 800) {
+      pinnedOpen = true;
+      cancelAutoHide();
+    }
+  });
+
+  // Moving to the very edge reveals the drawer. It retracts when the pointer
+  // leaves the drawer/tab unless the user explicitly pinned it with the arrow.
   if (hoverRevealEnabled) {
     document.addEventListener("pointermove", function (event) {
       if (event.pointerType === "touch" || root.innerWidth <= 760) return;
@@ -80,17 +106,6 @@
       }
     }, { passive: true });
   }
-
-  // Interacting with a control pins the drawer open so it does not disappear
-  // while the user is changing settings or moving back to the canvas.
-  panel.addEventListener("click", function () {
-    pinnedOpen = true;
-    cancelAutoHide();
-  });
-  panel.addEventListener("focusin", function () {
-    pinnedOpen = true;
-    cancelAutoHide();
-  });
 
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && !app.classList.contains("panel-collapsed")) {
