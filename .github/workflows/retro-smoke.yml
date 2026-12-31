@@ -1,0 +1,54 @@
+name: Retro browser smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "bootstrap.js"
+      - "ui/**"
+      - "engine/**"
+      - "physics/**"
+      - "integrators/**"
+      - "presets/**"
+      - "data/**"
+      - "scripts/browser_smoke_test.cjs"
+      - ".github/workflows/retro-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Retro
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Chromium smoke-test dependencies
+        run: |
+          npm install --prefix /tmp/retro-smoke --no-save --no-package-lock playwright
+          /tmp/retro-smoke/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Serve Retro locally
+        run: |
+          python3 -m http.server 8000 --directory . >/tmp/retro-server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/retro-server.log
+          exit 1
+
+      - name: Run full Chromium simulator and drawer smoke tests
+        env:
+          SMOKE_URL: http://127.0.0.1:8000/
+          NODE_PATH: /tmp/retro-smoke/node_modules
+        run: node scripts/browser_smoke_test.cjs
