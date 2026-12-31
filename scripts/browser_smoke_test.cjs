@@ -76,8 +76,8 @@ const EXPECTED_PRESETS = [
       return window.GravitySimulatorPresets &&
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
-    // The drawer should reveal when the pointer reaches the right edge,
-    // auto-hide when the pointer leaves without interacting, then pin on use.
+    // The drawer should reveal at the right edge and remain open when the
+    // pointer leaves, so users can work across the canvas and edit body controls.
     const initialDrawerState = await page.evaluate(() => ({
       collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
       tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
@@ -89,19 +89,15 @@ const EXPECTED_PRESETS = [
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
     await page.mouse.move(700, 450);
-    await page.waitForFunction(() =>
-      document.querySelector("#controlsPanel").getBoundingClientRect().width < 1,
-      null, { timeout: 5000 }
-    );
-    await page.mouse.move(1438, 450);
-    await page.waitForFunction(() =>
-      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
-    );
-    // Keep the pointer over the drawer while the rest of the controls suite runs.
-    await page.mouse.move(1438, 450);
-    await page.waitForFunction(() =>
-      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
-    );
+    await page.waitForTimeout(500);
+    const drawerAfterPointerLeaves = await page.evaluate(() => ({
+      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width
+    }));
+    assert.equal(drawerAfterPointerLeaves.expanded, "true",
+      "Moving away from an open controls drawer must not close it.");
+    assert(drawerAfterPointerLeaves.panelWidth > 300,
+      "Controls must remain available while users work on the canvas.");
 
 
     // Verify that the in-app Universe Studio guide really serves the selected-body
