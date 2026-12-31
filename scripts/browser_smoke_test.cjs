@@ -76,6 +76,12 @@ const EXPECTED_PRESETS = [
       return window.GravitySimulatorPresets &&
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
+    // Existing simulator checks exercise controls, so open the initially hidden drawer.
+    await page.locator("#panelToggle").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+
 
     // Verify that the in-app Universe Studio guide really serves the selected-body
     // dragging instructions, not merely that the simulator canvas starts.
@@ -704,6 +710,51 @@ const EXPECTED_PRESETS = [
       "Dragging must preserve the selected body's fixed-colour state.");
     assert.equal(Number(afterSelectedDrag.form.z), 7,
       "The z box must display the new z coordinate after the drag.");
+
+
+    // Desktop drawer releases the sidebar width to the simulation stage and restores it.
+    const openedDrawer = await page.evaluate(() => ({
+      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width,
+      stageWidth: document.querySelector("#stage").getBoundingClientRect().width,
+      canvasWidth: document.querySelector("#c").getBoundingClientRect().width
+    }));
+    assert.equal(openedDrawer.expanded, "true");
+    assert(openedDrawer.panelWidth > 300, "Desktop controls must be fully visible.");
+    await page.locator("#panelToggle").click();
+    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width < 1);
+    const collapsedDrawer = await page.evaluate(() => ({
+      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+      stageWidth: document.querySelector("#stage").getBoundingClientRect().width,
+      canvasWidth: document.querySelector("#c").getBoundingClientRect().width
+    }));
+    assert.equal(collapsedDrawer.expanded, "false");
+    assert(collapsedDrawer.stageWidth > openedDrawer.stageWidth + 250,
+      "Collapsing controls must give their width to the simulation.");
+    assert(Math.abs(collapsedDrawer.stageWidth - collapsedDrawer.canvasWidth) < 1,
+      "Desktop canvas must fill the expanded stage.");
+    await page.locator("#panelToggle").click();
+    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width > 300);
+
+    // Mobile layout opens controls from the bottom while retaining a usable canvas.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height > 300);
+    const mobileOpen = await page.evaluate(() => ({
+      panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
+      stageHeight: document.querySelector("#stage").getBoundingClientRect().height
+    }));
+    assert(mobileOpen.panelHeight > 350 && mobileOpen.stageHeight > 350,
+      "Mobile controls must share the viewport with the simulation.");
+    await page.locator("#panelToggle").click();
+    await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height < 1);
+    const mobileCollapsed = await page.evaluate(() => ({
+      stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
+      canvasHeight: document.querySelector("#c").getBoundingClientRect().height
+    }));
+    assert(mobileCollapsed.stageHeight > 820,
+      "Hiding mobile controls must give almost the entire viewport to the simulation.");
+    assert(Math.abs(mobileCollapsed.stageHeight - mobileCollapsed.canvasHeight) < 1,
+      "Mobile canvas must fill the expanded stage.");
 
     assert.deepEqual(pageErrors, [], "Browser JavaScript errors.");
     assert.deepEqual(failedRequests, [], "Failed browser requests.");

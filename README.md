@@ -15,6 +15,10 @@ This repository preserves the last verified JavaScript-runtime snapshot from the
 
 The C++/WebAssembly prototype that existed separately in the source repository at that time is deliberately not included here. This Retro repository is intended to keep the runnable JavaScript simulator distinct from the later Wasm/KDK work.
 
+## Full-screen controls
+
+The controls panel is hidden on first load so the simulation can use the full viewport. Use the arrow tab on the right edge to open the controls; use the arrow again or press Escape to hide them. On narrow screens the controls open from the bottom.
+
 ## Run locally
 
 Serve this directory over HTTP (rather than opening `index.html` as a `file://` URL). For example:
