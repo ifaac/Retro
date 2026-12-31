@@ -76,8 +76,24 @@ const EXPECTED_PRESETS = [
       return window.GravitySimulatorPresets &&
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
-    // Existing simulator checks exercise controls, so open the initially hidden drawer.
-    await page.locator("#panelToggle").click();
+    // The drawer should reveal when the pointer reaches the right edge,
+    // auto-hide when the pointer leaves without interacting, then pin on use.
+    const initialDrawerState = await page.evaluate(() => ({
+      collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
+      tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
+    }));
+    assert.equal(initialDrawerState.collapsed, true, "Controls must start hidden.");
+    assert(initialDrawerState.tabWidth <= 24, "Desktop arrow tab must remain slim.");
+    await page.mouse.move(1438, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
+    );
+    await page.mouse.move(700, 450);
+    await page.waitForFunction(() =>
+      document.querySelector("#controlsPanel").getBoundingClientRect().width < 1,
+      null, { timeout: 5000 }
+    );
+    await page.mouse.move(1438, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
@@ -717,10 +733,12 @@ const EXPECTED_PRESETS = [
       expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
       panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width,
       stageWidth: document.querySelector("#stage").getBoundingClientRect().width,
-      canvasWidth: document.querySelector("#c").getBoundingClientRect().width
+      canvasWidth: document.querySelector("#c").getBoundingClientRect().width,
+      toggleWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
     }));
     assert.equal(openedDrawer.expanded, "true");
     assert(openedDrawer.panelWidth > 300, "Desktop controls must be fully visible.");
+    assert(openedDrawer.toggleWidth <= 24, "Desktop arrow tab must stay slim when open.");
     await page.locator("#panelToggle").click();
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width < 1);
     const collapsedDrawer = await page.evaluate(() => ({
@@ -741,8 +759,10 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height > 300);
     const mobileOpen = await page.evaluate(() => ({
       panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
-      stageHeight: document.querySelector("#stage").getBoundingClientRect().height
+      stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
+      toggleWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
     }));
+    assert(mobileOpen.toggleWidth <= 44, "Mobile arrow tab must remain compact.");
     assert(mobileOpen.panelHeight > 350 && mobileOpen.stageHeight > 350,
       "Mobile controls must share the viewport with the simulation.");
     await page.locator("#panelToggle").click();
