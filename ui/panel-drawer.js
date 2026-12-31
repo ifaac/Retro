@@ -6,10 +6,6 @@
   var toggle = document.getElementById("panelToggle");
   if (!app || !panel || !toggle) return;
 
-  var hoverMedia = root.matchMedia
-    ? root.matchMedia("(hover: hover) and (pointer: fine)")
-    : null;
-  var hoverRevealEnabled = !!(hoverMedia && hoverMedia.matches);
   var closeTimer = null;
   var EDGE_REVEAL_WIDTH = 40;
   var AUTO_HIDE_DELAY_MS = 220;
@@ -52,29 +48,30 @@
 
   // Moving near the right edge reveals the controls. Keep them visible while
   // the pointer remains over the drawer or its arrow tab; hide on pointer exit.
-  if (hoverRevealEnabled) {
-    document.addEventListener("pointermove", function (event) {
-      if (event.pointerType === "touch" || root.innerWidth <= 760) return;
+  document.addEventListener("pointermove", function (event) {
+    // Use the event's actual pointer type rather than a CSS hover media query:
+    // headless browsers and hybrid devices can report hover:none while still
+    // delivering normal mouse pointer events.
+    if (event.pointerType === "touch" || root.innerWidth <= 760) return;
 
-      var x = event.clientX;
-      var y = event.clientY;
-      var collapsed = app.classList.contains("panel-collapsed");
+    var x = event.clientX;
+    var y = event.clientY;
+    var collapsed = app.classList.contains("panel-collapsed");
 
-      if (collapsed) {
-        if (x >= root.innerWidth - EDGE_REVEAL_WIDTH) {
-          cancelAutoHide();
-          setVisible(true);
-        }
-        return;
-      }
-
-      if (containsPoint(panel, x, y) || containsPoint(toggle, x, y)) {
+    if (collapsed) {
+      if (x >= root.innerWidth - EDGE_REVEAL_WIDTH) {
         cancelAutoHide();
-      } else {
-        scheduleAutoHide();
+        setVisible(true);
       }
-    }, { passive: true });
-  }
+      return;
+    }
+
+    if (containsPoint(panel, x, y) || containsPoint(toggle, x, y)) {
+      cancelAutoHide();
+    } else {
+      scheduleAutoHide();
+    }
+  }, { passive: true });
 
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && !app.classList.contains("panel-collapsed")) {
