@@ -766,6 +766,8 @@ const EXPECTED_PRESETS = [
       "Collapsing controls must give their width to the simulation.");
     assert(Math.abs(collapsedDrawer.stageWidth - collapsedDrawer.canvasWidth) < 1,
       "Desktop canvas must fill the expanded stage.");
+    // Manual close disarms edge reveal until the pointer leaves the zone and re-enters.
+    await page.mouse.move(1000, 450);
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().width > 300);
 
