@@ -54,7 +54,7 @@
       }
       var dt = step / sub, half = dt / 2, i, k, b, n;
       for (k = 0; k < sub; k++) {
-        if (k && q.collide) q.collide();
+        if (q.collide) q.collide();
         b = bodiesFor(q); n = b.length; ensure(n);
         if (!q.accelerationIsValid()) q.computeAccelerations();
         b = bodiesFor(q);

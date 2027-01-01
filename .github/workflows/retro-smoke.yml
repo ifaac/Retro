@@ -38,6 +38,7 @@ jobs:
       - name: Run numerical physics regression tests
         run: |
           node tests/newtonian-zonal.test.cjs
+          node tests/elastic-collisions.test.cjs
           node tests/eih1pn.test.cjs
           node tests/preset-store.test.cjs
       - name: Install Chromium smoke-test dependencies

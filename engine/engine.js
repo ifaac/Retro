@@ -172,17 +172,39 @@ function accel(){
  accOK=true;
 }
 function collide(){
- if(!$("merge").checked)return;
- var q=activePresetSettings().collision||{},model=window.GravityCollisionModels[q.model];
- if(!model||typeof model.resolve!=="function")return;
- var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale});
- if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
+ var q=activePresetSettings().collision||{};
+ if($("merge").checked){
+  var model=window.GravityCollisionModels[q.model];
+  if(!model||typeof model.resolve!=="function")return;
+  var result=model.resolve({bodies:bodies,selected:sel,followed:followed,massRadiusScale:q.massRadiusScale});
+  if(!result)return;bodies=result.bodies;sel=result.selected;followed=result.followed;if(result.changed)accOK=false;
+  return;
+ }
+ var elastic=window.GravityCollisionModels.elasticSpheres;
+ if(!elastic)throw new Error("Elastic sphere collision module is unavailable.");
+ var resolved=elastic.resolveOverlaps({
+  bodies:bodies,massRadiusScale:q.massRadiusScale,restitution:+$("restitution").value
+ });
+ if(resolved&&resolved.changed)accOK=false;
 }
 function step(){
  var q=activeIntegrationSettings(),physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model];
  var method=model&&model.integrator||q.method,integrator=window.GravityIntegrators[method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
- integrator.advance({bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,computeAccelerations:accel,accelerationIsValid:function(){return accOK},collide:collide});
+ var driftWithCollisions=null,collision=activePresetSettings().collision||{};
+ if(physics.model==="newtonian"&&!$("merge").checked){
+  driftWithCollisions=function(dt){
+   window.GravityCollisionModels.elasticSpheres.drift({
+    bodies:bodies,massRadiusScale:collision.massRadiusScale,
+    restitution:+$("restitution").value,timeStep:dt
+   });
+  };
+ }
+ integrator.advance({
+  bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,
+  computeAccelerations:accel,accelerationIsValid:function(){return accOK},
+  collide:collide,driftWithCollisions:driftWithCollisions
+ });
  t+=q.timeStep;recordTrailSamples();
 }
 function com(){
@@ -550,6 +572,15 @@ var filled={};
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz);["m","name","x","y","z","vx","vy","vz"].forEach(function(k){filled[k]=$(k).value})}
 function clearForm(){$("m").value="1";$("name").value="";$("x").value="0";$("y").value="0";$("z").value="0";$("vx").value="0";$("vy").value="0";$("vz").value="0"}
 function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+"×"}
+function syncRestitutionUI(){
+ var value=+$("restitution").value;
+ $("restitutionVal").textContent=Number.isFinite(value)?value.toFixed(2):"1.00";
+}
+function syncCollisionUI(){
+ var showElastic=!$("merge").checked,controls=$("elasticControls"),hint=$("elasticCollisionHint");
+ if(controls){controls.hidden=!showElastic;controls.style.display=showElastic?"":"none"}
+ if(hint){hint.hidden=!showElastic;hint.style.display=showElastic?"":"none"}
+}
 
 /* ---------- loop ---------- */
 var frame=0;
@@ -698,6 +729,8 @@ $("upd").onclick=function(){applySelectedUpdate(false)};
 $("del").onclick=function(){if(!sel)return;var before=com();bodies=bodies.filter(function(b){return b!==sel});holdCamera(before);sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
 $("speed").oninput=syncSpeedUI;
+$("merge").onchange=function(){syncCollisionUI();accOK=false;info()};
+$("restitution").oninput=syncRestitutionUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
 $("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
 $("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k,selectedPhysicsModel,selectedZonalHarmonics)};
@@ -727,5 +760,5 @@ window.GravitySimulator={
   currentPresetName:function(){return currentPreset||(loadedDefinition&&loadedDefinition.name)||""}
 };
 if(window.initUserPresetsUI)window.initUserPresetsUI(window.GravitySimulator);
-colors();resize();syncCameraUI();syncSpeedUI();load(pre.value);requestAnimationFrame(loop);
+colors();resize();syncCameraUI();syncSpeedUI();syncRestitutionUI();syncCollisionUI();load(pre.value);requestAnimationFrame(loop);
 })();

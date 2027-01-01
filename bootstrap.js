@@ -4,6 +4,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "physics/newtonian.js",
   "physics/eih-1pn.js",
   "physics/merge-overlap.js",
+  "physics/elastic-collisions.js",
   "integrators/leapfrog-kdk.js",
   "integrators/runge-kutta-4.js",
   "presets/physical-display.js",
@@ -32,7 +33,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20261231-retro-drawer-6";
+  var assetVersion = "20270101-elastic-billiards-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");

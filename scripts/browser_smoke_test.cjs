@@ -88,6 +88,27 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
     );
+    const collisionControls = await page.evaluate(() => {
+      const merge = document.querySelector("#merge");
+      const elastic = document.querySelector("#elasticControls");
+      const restitution = document.querySelector("#restitution");
+      merge.checked = false;
+      merge.dispatchEvent(new Event("change", { bubbles: true }));
+      const uncheckedShowsElastic = !elastic.hidden && getComputedStyle(elastic).display !== "none";
+      merge.checked = true;
+      merge.dispatchEvent(new Event("change", { bubbles: true }));
+      return {
+        uncheckedShowsElastic,
+        checkedHidesElastic: elastic.hidden || getComputedStyle(elastic).display === "none",
+        defaultRestitution: Number(restitution.value)
+      };
+    });
+    assert.equal(collisionControls.uncheckedShowsElastic, true,
+      "Turning merging off must expose the elastic-collision restitution control.");
+    assert.equal(collisionControls.checkedHidesElastic, true,
+      "Turning merging on must hide the elastic-collision controls.");
+    assert.equal(collisionControls.defaultRestitution, 1,
+      "Elastic billiard collisions must default to restitution 1.0.");
     await page.mouse.move(700, 450);
     await page.waitForTimeout(500);
     const drawerAfterPointerLeaves = await page.evaluate(() => ({
