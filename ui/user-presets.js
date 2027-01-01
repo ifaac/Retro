@@ -77,16 +77,23 @@ panel.innerHTML=[
 ].join("");
 var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus");
 function option(select,value,label){var o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o)}
-function hasStudioSoftening(name){
-var definition=name&&root.GravitySimulatorPresets[name],physics=definition&&definition.settings&&definition.settings.physics;
-return !!physics&&Number(physics.softening)===0.04;
+function findBuiltInBase(definition){
+var baseId=definition&&(definition.userPreset?definition.baseId:definition.id);
+if(!baseId)return null;
+var names=Object.keys(root.GravitySimulatorPresets);
+for(var i=0;i<names.length;i++){
+var candidate=root.GravitySimulatorPresets[names[i]];
+if(candidate&&!candidate.userPreset&&candidate.id===baseId)return candidate;
+}
+return null;
 }
 function selectBaseChoiceFor(name){
-var definition=name&&root.GravitySimulatorPresets[name];
-if(definition&&!definition.userPreset&&hasStudioSoftening(name)&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===name})){baseSelect.value=name;return}
-var preferred=Array.prototype.filter.call(baseSelect.options,function(o){return o.value&&hasStudioSoftening(o.value)})[0];
-if(preferred){baseSelect.value=preferred.value;return}
-baseSelect.selectedIndex=baseSelect.options.length?0:-1;
+var definition=name&&root.GravitySimulatorPresets[name],base=findBuiltInBase(definition);
+if(base&&Array.prototype.some.call(baseSelect.options,function(o){return o.value===base.name})){
+baseSelect.value=base.name;return;
+}
+var firstSystem=baseSelect.querySelector('optgroup[label="System presets"]');
+baseSelect.value=firstSystem&&firstSystem.firstElementChild?firstSystem.firstElementChild.value:"";
 }
 function renderChoices(){
 baseSelect.textContent="";
