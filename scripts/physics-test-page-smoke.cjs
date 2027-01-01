@@ -40,6 +40,16 @@ const BASE_URL = process.env.SMOKE_URL || "http://127.0.0.1:8000/";
     assert.equal(startup.presetName, "Solar System (24 Dec 2026)");
     assert.equal(startup.physicsModel, "newtonian");
     assert.equal(startup.bodyCount, 64);
+    const mergeControl = page.locator("#merge");
+    const elasticControls = page.locator("#elasticControls");
+    assert.equal(await page.locator("#restitution").inputValue(), "1",
+      "Elastic collision restitution should default to perfectly elastic impacts.");
+    await mergeControl.uncheck();
+    assert.equal(await elasticControls.isVisible(), true,
+      "Turning merging off must expose the restitution control on the physics test page.");
+    await mergeControl.check();
+    assert.equal(await elasticControls.isVisible(), false,
+      "Turning merging on must hide the elastic-collision controls.");
     assert.equal(startup.zonalHarmonics, true, "The Solar System preset should enable planetary zonal gravity by default.");
     assert.equal(startup.zonalBodyCount, 8, "All eight planets should carry rotational-gravity metadata.");
     assert(await page.locator("#zonalHarmonicsControl").isVisible(),
