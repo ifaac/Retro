@@ -16,6 +16,7 @@ on:
       - "data/**"
       - "tests/**"
       - "scripts/browser_smoke_test.cjs"
+      - "scripts/physics-test-page-smoke.cjs"
       - ".github/workflows/retro-smoke.yml"
   workflow_dispatch:
 
