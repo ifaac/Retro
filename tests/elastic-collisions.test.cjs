@@ -43,12 +43,18 @@ function resolve(bodies,restitution=1){return model.resolveOverlaps({bodies,mass
  assert.equal(bodies.length,2);
 }
 
-// Glancing contact changes the normal component, preserving tangential velocity.
+// A genuinely oblique 3D impact changes only the normal component and preserves tangential motion.
 {
- const bodies=[body(1,1,-0.5,1,0,0.25),body(2,1,0.5,-1,0,-0.25)];
- const before=total(bodies);resolve(bodies,1);
- close(bodies[0].vy,0.25);close(bodies[1].vy,-0.25);
- close(total(bodies).px,before.px);close(total(bodies).py,before.py);close(total(bodies).energy,before.energy);
+ const bodies=[
+  body(1,1,-0.3,1,-0.24,0,-0.32,0),
+  body(2,1,0.3,-1,0.24,0,0.32,0)
+ ];
+ const before=total(bodies),result=resolve(bodies,1);
+ close(bodies[0].vx,0.28);close(bodies[0].vy,-0.576);close(bodies[0].vz,-0.768);
+ close(bodies[1].vx,-0.28);close(bodies[1].vy,0.576);close(bodies[1].vz,0.768);
+ close(total(bodies).px,before.px);close(total(bodies).py,before.py);close(total(bodies).pz,before.pz);
+ close(total(bodies).energy,before.energy);
+ assert.equal(result.impacts,1);
 }
 
 // Swept-sphere drift detects a fast head-on collision that would tunnel through in one frame.
