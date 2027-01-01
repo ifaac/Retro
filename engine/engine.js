@@ -27,8 +27,8 @@ function syncPhysicsModelUI(){
  if(hint)hint.textContent=model==="eih1pn"
   ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4; the 1PN approximation is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Newtonian gravity with planetary oblateness and fixed spin-axis zonal harmonics (J2/J4/J6 where available), using the existing KDK integrator."
-    :"Newtonian point-mass gravity with the preset’s existing softening and KDK integration.");
+    ?"Unsoftened Newtonian point-mass gravity with planetary oblateness and fixed spin-axis J2/J4/J6 corrections, using KDK integration."
+    :"Unsoftened Newtonian point-mass gravity with KDK integration.");
 }
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
 var presetUIOwner=null,presetUIInstance=null;
@@ -168,7 +168,7 @@ pre.onchange=function(){if(pre.value)load(pre.value);else syncPresetSelection(cu
 function accel(){
  var q=activePhysicsSettings(),model=window.GravityPhysicsModels[q.model];
  if(!model||typeof model.computeAccelerations!=="function")throw new Error("Invalid active physics model.");
- model.computeAccelerations({bodies:bodies,G:q.G,softening:q.softening,settings:q,units:activePresetSettings().units||{}});
+ model.computeAccelerations({bodies:bodies,G:q.G,settings:q,units:activePresetSettings().units||{}});
  accOK=true;
 }
 function collide(){

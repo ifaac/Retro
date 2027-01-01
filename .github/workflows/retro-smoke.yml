@@ -13,6 +13,7 @@ on:
       - "integrators/**"
       - "presets/**"
       - "data/**"
+      - "tests/**"
       - "scripts/browser_smoke_test.cjs"
       - ".github/workflows/retro-smoke.yml"
   workflow_dispatch:
@@ -33,6 +34,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Run numerical physics regression tests
+        run: |
+          node tests/newtonian-zonal.test.cjs
+          node tests/eih1pn.test.cjs
+          node tests/preset-store.test.cjs
       - name: Install Chromium smoke-test dependencies
         run: |
           npm install --prefix /tmp/retro-smoke --no-save --no-package-lock playwright

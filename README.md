@@ -9,7 +9,7 @@ This repository preserves the last verified JavaScript-runtime snapshot from the
 ## What this version runs
 
 - The browser application computes physics in JavaScript. The entry point is `bootstrap.js`, which loads the JavaScript physics, integrator, preset, UI and engine modules.
-- Newtonian gravity uses the original JavaScript leapfrog KDK integrator and each preset's own step settings. For example, the Solar System preset uses 4 substeps and Sun–Earth–Moon uses 1.
+- Newtonian gravity is unsoftened in every built-in preset and uses the original JavaScript leapfrog KDK integrator with each preset's own step settings. At every non-zero separation the monopole force follows the inverse-square point-mass law. At exact coordinate overlap, the undefined zero-separation pair force is skipped; it is not regularized. Collision merging remains a separate option. For example, the Solar System preset uses 4 substeps and Sun–Earth–Moon uses 1.
 - EIH 1PN uses the JavaScript fourth-order Runge–Kutta (RK4) integrator.
 - This snapshot has no WebAssembly physics Worker and no selectable 64-substep KDK mode.
 

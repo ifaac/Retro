@@ -139,7 +139,6 @@
         newtonian.addZonalAccelerations({
           bodies:bodies,
           G:G,
-          softening:q.softening,
           settings:q.settings
         });
       }

@@ -546,7 +546,7 @@ const EXPECTED_PRESETS = [
         { m: earth.m, x: earth.x, y: earth.y, z: earth.z, ax: 0, ay: 0, az: 0 },
         { m: added.m, x: added.x, y: added.y, z: added.z, ax: 0, ay: 0, az: 0 }
       ];
-      window.__gravityOriginalCompute({ bodies: pair, G: 1, softening: 0 });
+      window.__gravityOriginalCompute({ bodies: pair, G: 1 });
       return {
         enteredMassUnits: added.m,
         earthMassUnits: earth.m,

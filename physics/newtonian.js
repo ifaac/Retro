@@ -152,13 +152,12 @@
   function addZonalAccelerations(q) {
     var bodies = q.bodies, n = bodies.length, G = q.G;
     var settings = q.settings || {};
-    var soft = q.softening == null ? 0 : q.softening;
-    var fields = new Array(n), hasSources = false;
+        var fields = new Array(n), hasSources = false;
     var i, j;
 
     if (settings.zonalHarmonics !== true) return false;
-    if (!Number.isFinite(G) || G < 0 || !Number.isFinite(soft) || soft < 0) {
-      throw new Error("Planetary zonal gravity needs finite G and non-negative softening.");
+    if (!Number.isFinite(G) || G < 0) {
+      throw new Error("Planetary zonal gravity needs finite, non-negative G.");
     }
 
     for (i = 0; i < n; i++) {
@@ -171,10 +170,6 @@
       }
     }
     if (!hasSources) return false;
-    if (soft !== 0) {
-      throw new Error("Planetary zonal gravity requires zero gravitational softening.");
-    }
-
     ensureCapacity(n);
     for (i = 0; i < n; i++) {
       if (!fields[i]) continue;
@@ -228,14 +223,14 @@
     },
 
     computeAccelerations:function (q) {
-      var bodies = q.bodies, n = bodies.length, G = q.G, soft = q.softening;
+      var bodies = q.bodies, n = bodies.length, G = q.G;
       var settings = q.settings || {};
       var zonalEnabled = settings.zonalHarmonics === true;
       var i, j, a, b, dx, dy, dz, d2, factor;
       var zonalFields = new Array(n), hasZonalSources = false;
 
-      if (!Number.isFinite(G) || !Number.isFinite(soft) || soft < 0) {
-        throw new Error("Newtonian model needs finite G and non-negative softening.");
+      if (!Number.isFinite(G)) {
+        throw new Error("Newtonian model needs finite G.");
       }
 
       if (zonalEnabled) {
@@ -243,20 +238,17 @@
           zonalFields[i] = readZonalField(bodies[i]);
           if (zonalFields[i]) hasZonalSources = true;
         }
-        if (hasZonalSources && soft !== 0) {
-          throw new Error("Newtonian planetary zonal gravity requires zero gravitational softening.");
-        }
       }
 
       ensureCapacity(n);
 
-      /* Existing pairwise Newtonian monopole gravity; unchanged when zonal gravity is off. */
+      /* Unsoftened pairwise Newtonian point-mass gravity. */
       for (i = 0; i < n; i++) {
         a = bodies[i];
         for (j = i + 1; j < n; j++) {
           b = bodies[j];
           dx = b.x - a.x; dy = b.y - a.y; dz = b.z - a.z;
-          d2 = dx * dx + dy * dy + dz * dz + soft;
+          d2 = dx * dx + dy * dy + dz * dz;
           if (d2 === 0) continue;
           factor = G / (d2 * Math.sqrt(d2));
           add(sx, cx, i, b.m * factor * dx);

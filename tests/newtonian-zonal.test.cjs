@@ -10,7 +10,7 @@ function close(actual,expected,tol,label){
 }
 function pair(source,target,settings){
  const bodies=[source,target];
- N.computeAccelerations({bodies,G:1,softening:0,settings:settings||{}});
+ N.computeAccelerations({bodies,G:1,settings:settings||{}});
  return bodies;
 }
 
@@ -20,9 +20,9 @@ function pair(source,target,settings){
  const disabled=original.map(b=>Object.assign({},b));
  disabled[0].zonalGravity={referenceRadius:1,J2:0.1,J4:0.02,J6:0.03,spinAxis:[0,0,1]};
  const absent=original.map(b=>Object.assign({},b));
- N.computeAccelerations({bodies:original,G:1,softening:0});
- N.computeAccelerations({bodies:disabled,G:1,softening:0,settings:{zonalHarmonics:false}});
- N.computeAccelerations({bodies:absent,G:1,softening:0,settings:{zonalHarmonics:true}});
+ N.computeAccelerations({bodies:original,G:1});
+ N.computeAccelerations({bodies:disabled,G:1,settings:{zonalHarmonics:false}});
+ N.computeAccelerations({bodies:absent,G:1,settings:{zonalHarmonics:true}});
  for(let i=0;i<original.length;i++)for(const key of ["ax","ay","az"]){
   close(disabled[i][key],original[i][key],0,"disabled zonal "+key);
   close(absent[i][key],original[i][key],0,"no coefficient metadata "+key);
@@ -71,7 +71,7 @@ function pair(source,target,settings){
  const source=body(1,0,0,0),probe=body(1e-12,3.1,-2.4,4.7);
  source.zonalGravity={referenceRadius:1,J2:0.1,J4:-0.02,J6:0.003,spinAxis:[0.2,0.3,Math.sqrt(0.87)]};
  const bodies=[source,probe];
- N.computeAccelerations({bodies,G:1,softening:0,settings:{zonalHarmonics:true}});
+ N.computeAccelerations({bodies,G:1,settings:{zonalHarmonics:true}});
  function potential(position){
   const r=Math.hypot(...position),axis=source.zonalGravity.spinAxis;
   const mu=axis.reduce((sum,value,i)=>sum+value*position[i]/r,0);
@@ -99,12 +99,19 @@ function pair(source,target,settings){
  close(probe.ax,-4,1e-14,"inside-radius fallback retains point-mass monopole only");
 }
 
-// Softening and exterior zonal gravity are intentionally not mixed.
+// Newtonian gravity remains the exact unsoftened inverse-square law at close non-zero separation.
 {
- const planet=body(1,0,0,0),probe=body(1e-12,2,0,0);
- planet.zonalGravity={referenceRadius:1,J2:0.1,J4:0,J6:0,spinAxis:[0,0,1]};
- assert.throws(()=>N.computeAccelerations({bodies:[planet,probe],G:1,softening:0.01,settings:{zonalHarmonics:true}}),
-  /zero gravitational softening/);
+ const closePair=[body(1,0,0,0),body(0.01,0.1,0,0)];
+ N.computeAccelerations({bodies:closePair,G:1});
+ close(closePair[1].ax,-100,1e-12,"close-separation Newtonian inverse-square acceleration");
+ close(closePair[0].ax,1,1e-14,"close-separation equal-and-opposite Newtonian reaction");
+
+ // Every built-in preset must use the same unsoftened Newtonian force law.
+ const presetDir=path.join(__dirname,"..","presets");
+ for(const filename of fs.readdirSync(presetDir).filter(name=>name.endsWith(".js")&&name!=="user-store.js")){
+  const source=fs.readFileSync(path.join(presetDir,filename),"utf8");
+  assert(!/\bsoftening\s*:/.test(source),filename+" must not define a Newtonian softening setting");
+ }
 }
 
 // Verify the production Solar System preset supplies the 3D spin-axis and Jn data.

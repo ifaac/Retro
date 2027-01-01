@@ -13,7 +13,7 @@ function close(actual,expected,tolerance,label){
 
 // Test-particle two-body EIH correction, with a negligible-mass orbiting body.
 const pair=[body(1,0,0,0,0,0,0),body(1e-12,2,0,0,0.2,0.3,0.1)];
-E.computeAccelerations({bodies:pair,G:1,softening:0,settings:{speedOfLight:10},units:{}});
+E.computeAccelerations({bodies:pair,G:1,settings:{speedOfLight:10},units:{}});
 close(pair[1].ax,-0.24495,2e-7,"radial 1PN acceleration");
 close(pair[1].ay,0.0006,2e-8,"transverse y 1PN acceleration");
 close(pair[1].az,0.0002,2e-8,"transverse z 1PN acceleration");
@@ -22,22 +22,15 @@ close(pair[1].az,0.0002,2e-8,"transverse z 1PN acceleration");
 const reference=[body(1,0,0,0,0,0,0),body(0.25,2,0.4,-0.2,0.1,0.25,-0.05)];
 const relativistic=reference.map(b=>Object.assign({},b));
 const classical=reference.map(b=>Object.assign({},b));
-E.computeAccelerations({bodies:relativistic,G:0.7,softening:0,settings:{speedOfLight:1e12},units:{}});
-N.computeAccelerations({bodies:classical,G:0.7,softening:0});
+E.computeAccelerations({bodies:relativistic,G:0.7,settings:{speedOfLight:1e12},units:{}});
+N.computeAccelerations({bodies:classical,G:0.7});
 for(let i=0;i<reference.length;i++){
  close(relativistic[i].ax,classical[i].ax,1e-12,"Newtonian-limit ax["+i+"]");
  close(relativistic[i].ay,classical[i].ay,1e-12,"Newtonian-limit ay["+i+"]");
  close(relativistic[i].az,classical[i].az,1e-12,"Newtonian-limit az["+i+"]");
 }
 
-// EIH is intentionally unsoftened; the legacy Newtonian softening argument is ignored.
-const unsoftened=[body(1,0,0,0,0,0,0),body(0.2,2,0,0,0,0.2,0)];
-const softened=unsoftened.map(b=>Object.assign({},b));
-E.computeAccelerations({bodies:unsoftened,G:1,softening:0,settings:{speedOfLight:50},units:{}});
-E.computeAccelerations({bodies:softened,G:1,softening:25,settings:{speedOfLight:50},units:{}});
-close(softened[1].ax,unsoftened[1].ax,0,"EIH ignores Newtonian softening");
-close(softened[1].ay,unsoftened[1].ay,0,"EIH softening-independent transverse component");
-
+// EIH uses its own unsoftened point-mass equations; no regularization parameter is passed.
 // Physical unit conversion and dimensionless fallback are explicit and deterministic.
 close(E.speedOfLightFor({settings:{},units:{metersPerLengthUnit:2,secondsPerTimeUnit:3}}),
   299792458*3/2,1e-7,"speed of light unit conversion");
@@ -49,14 +42,14 @@ const system=[
  body(0.01,2,0,0,0,0.7,0.1),
  body(0.02,-1,1.5,0.4,-0.4,-0.1,0.25)
 ];
-E.computeAccelerations({bodies:system,G:1,softening:0,settings:{speedOfLight:100},units:{}});
+E.computeAccelerations({bodies:system,G:1,settings:{speedOfLight:100},units:{}});
 for(const b of system)for(const key of ["ax","ay","az"])
  assert(Number.isFinite(b[key]),"non-finite multi-body acceleration "+key);
 
 // The model-selected RK4 integrator advances all 3D coordinates and leaves valid end-state accelerations.
 const orbit=[body(1,0,0,0,0,0,0),body(1e-6,2,0,0,0,0.7,0.1)];
 let valid=false,calls=0;
-function compute(){calls++;E.computeAccelerations({bodies:orbit,G:1,softening:0,settings:{speedOfLight:100},units:{}});valid=true}
+function compute(){calls++;E.computeAccelerations({bodies:orbit,G:1,settings:{speedOfLight:100},units:{}});valid=true}
 GravityIntegrators.rungeKutta4.advance({
  bodies:orbit,getBodies:()=>orbit,timeStep:1e-4,substeps:2,
  computeAccelerations:compute,accelerationIsValid:()=>valid,collide:()=>{}
@@ -83,15 +76,15 @@ assert(valid,"RK4 did not leave the acceleration cache valid");
  const nField=[source,target].map(b=>Object.assign({},b));
 
  E.computeAccelerations({
-  bodies:base,G:1,softening:0,
+  bodies:base,G:1,
   settings:{speedOfLight:50,zonalHarmonics:false},units:{}
  });
  E.computeAccelerations({
-  bodies:withField,G:1,softening:0,
+  bodies:withField,G:1,
   settings:{speedOfLight:50,zonalHarmonics:true},units:{}
  });
- N.computeAccelerations({bodies:nBase,G:1,softening:0,settings:{zonalHarmonics:false}});
- N.computeAccelerations({bodies:nField,G:1,softening:0,settings:{zonalHarmonics:true}});
+ N.computeAccelerations({bodies:nBase,G:1,settings:{zonalHarmonics:false}});
+ N.computeAccelerations({bodies:nField,G:1,settings:{zonalHarmonics:true}});
 
  let momentumX=0,momentumY=0,momentumZ=0;
  for(let i=0;i<base.length;i++){
@@ -112,18 +105,12 @@ assert(valid,"RK4 did not leave the acceleration cache valid");
  // A metadata-bearing body must not change EIH when the option is disabled.
  const disabled=[source,target].map(b=>Object.assign({},b));
  E.computeAccelerations({
-  bodies:disabled,G:1,softening:0,
+  bodies:disabled,G:1,
   settings:{speedOfLight:50,zonalHarmonics:false},units:{}
  });
  for(let i=0;i<base.length;i++)for(const key of ["ax","ay","az"])
   close(disabled[i][key],base[i][key],0,"disabled EIH zonal "+key);
-
- // The exterior harmonic model must never run with gravitational softening.
- assert.throws(()=>E.computeAccelerations({
-  bodies:[source,target].map(b=>Object.assign({},b)),
-  G:1,softening:0.01,
-  settings:{speedOfLight:50,zonalHarmonics:true},units:{}
- }),/requires zero gravitational softening/);
+  // The hybrid EIH + Newtonian zonal path shares the unsoftened point-mass baseline.
 }
 
 console.log("EIH 1PN and RK4 regression tests: all checks passed");
