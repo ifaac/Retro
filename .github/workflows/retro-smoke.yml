@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "physics-test.html"
       - "bootstrap.js"
       - "ui/**"
       - "engine/**"
@@ -58,4 +59,7 @@ jobs:
         env:
           SMOKE_URL: http://127.0.0.1:8000/
           NODE_PATH: /tmp/retro-smoke/node_modules
-        run: node scripts/browser_smoke_test.cjs
+        run: |
+          node scripts/browser_smoke_test.cjs
+          node scripts/user-presets-browser-test.cjs
+          node scripts/physics-test-page-smoke.cjs
