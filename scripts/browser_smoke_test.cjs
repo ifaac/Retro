@@ -121,14 +121,27 @@ const EXPECTED_PRESETS = [
       "Elastic billiard collisions must default to restitution 1.0.");
     await page.mouse.move(700, 450);
     await page.waitForTimeout(500);
-    const drawerAfterPointerLeaves = await page.evaluate(() => ({
-      expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
-      panelWidth: document.querySelector("#controlsPanel").getBoundingClientRect().width
-    }));
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#controlsPanel").getBoundingClientRect();
+      const tab = document.querySelector("#panelToggle").getBoundingClientRect();
+      return Math.abs(tab.right - panel.left) < 1;
+    });
+    const drawerAfterPointerLeaves = await page.evaluate(() => {
+      const panel = document.querySelector("#controlsPanel").getBoundingClientRect();
+      const tab = document.querySelector("#panelToggle").getBoundingClientRect();
+      return {
+        expanded: document.querySelector("#panelToggle").getAttribute("aria-expanded"),
+        panelWidth: panel.width,
+        tabRight: tab.right,
+        panelLeft: panel.left
+      };
+    });
     assert.equal(drawerAfterPointerLeaves.expanded, "true",
       "Moving away from an open controls drawer must not close it.");
     assert(drawerAfterPointerLeaves.panelWidth > 300,
       "Controls must remain available while users work on the canvas.");
+    assert(Math.abs(drawerAfterPointerLeaves.tabRight - drawerAfterPointerLeaves.panelLeft) < 1,
+      "Desktop close arrow must sit on the panel's left edge, not at the far-right screen edge.");
 
     // Closing while the pointer is still at the edge must not immediately
     // reopen the panel. Leaving the edge zone rearms the next edge reveal.
@@ -805,15 +818,28 @@ const EXPECTED_PRESETS = [
     // Mobile layout opens controls from the bottom while retaining a usable canvas.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height > 350);
-    const mobileOpen = await page.evaluate(() => ({
-      panelHeight: document.querySelector("#controlsPanel").getBoundingClientRect().height,
-      stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
-      toggleWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
-    }));
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#controlsPanel").getBoundingClientRect();
+      const tab = document.querySelector("#panelToggle").getBoundingClientRect();
+      return Math.abs(tab.bottom - panel.top) < 1;
+    });
+    const mobileOpen = await page.evaluate(() => {
+      const panel = document.querySelector("#controlsPanel").getBoundingClientRect();
+      const tab = document.querySelector("#panelToggle").getBoundingClientRect();
+      return {
+        panelHeight: panel.height,
+        stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
+        toggleWidth: tab.width,
+        toggleBottom: tab.bottom,
+        panelTop: panel.top
+      };
+    });
     assert(mobileOpen.toggleWidth >= 56 && mobileOpen.toggleWidth <= 72,
       "Mobile arrow tab must match the compact production drawer width.");
     assert(mobileOpen.panelHeight > 350 && mobileOpen.stageHeight > 350,
       "Mobile controls must share the viewport with the simulation.");
+    assert(Math.abs(mobileOpen.toggleBottom - mobileOpen.panelTop) < 1,
+      "Mobile close arrow must sit on the top edge of the bottom drawer.");
     await page.locator("#panelToggle").click();
     await page.waitForFunction(() => document.querySelector("#controlsPanel").getBoundingClientRect().height < 1);
     const mobileCollapsed = await page.evaluate(() => ({
