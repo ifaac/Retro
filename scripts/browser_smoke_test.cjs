@@ -161,16 +161,15 @@ const EXPECTED_PRESETS = [
     );
 
 
-    // The box is created with each preset; Studio only controls its drawing.
+    // The billiards box and rebound walls exist only while Universe Studio is open.
     const boxAtStartup = await page.evaluate(() => {
       const snapshot = window.GravitySimulator.snapshot();
-      return { arena:snapshot.billiardsArena, visible:snapshot.billiardsBoxVisible };
+      return { arena:snapshot.billiardsArena, visible:snapshot.billiardsBoxVisible,
+        preset:document.querySelector("#preset")?.value || "" };
     });
-    assert(boxAtStartup.arena && boxAtStartup.arena.axes.length === 3 &&
-      boxAtStartup.arena.halfSize.every(value => Number.isFinite(value) && value > 0),
-      "A valid 3D parallelepiped must be created automatically at preset load.");
-    assert.equal(boxAtStartup.visible, true, "The 3D box must be visible by default.");
-    await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
+    assert.equal(boxAtStartup.arena, null,
+      "The ordinary simulator must not create or display the Studio billiards box.");
+    assert.equal(boxAtStartup.visible, true, "The Studio box must default to visible when Studio opens.");
 
     await page.locator("#myPresetsToggle").click();
     const moveGuide = page.locator("#myPresetsPanel");
@@ -182,7 +181,7 @@ const EXPECTED_PRESETS = [
       "Universe Studio guide does not explain the z-box behaviour.");
     assert(moveGuideText.includes("mass and velocity stay unchanged"),
       "Universe Studio guide does not explain which body properties are preserved.");
-    const studioArena = await page.evaluate(() => ({
+    let studioArena = await page.evaluate(() => ({
       arena: window.GravitySimulator.snapshot().billiardsArena,
       visible: window.GravitySimulator.snapshot().billiardsBoxVisible,
       enabled: document.querySelector("#myPresetArenaEnabled").checked,
@@ -190,17 +189,48 @@ const EXPECTED_PRESETS = [
     }));
     assert(studioArena.arena && studioArena.arena.axes.length === 3 &&
       studioArena.arena.halfSize.every(value => Number.isFinite(value) && value > 0),
-      "The preset must retain a valid 3D box while Studio is open.");
-    assert.equal(studioArena.visible, true, "The box must already be visible before opening Studio.");
-    assert.equal(studioArena.enabled, true, "Studio must reflect, not create, the default-visible box.");
+      "Opening Studio must create a valid 3D parallelepiped.");
+    assert.equal(studioArena.visible, true, "The box must be visible when Studio opens.");
+    assert.equal(studioArena.enabled, true, "Studio must enable the box by default.");
     assert(studioArena.label.includes("Show transparent 3D box"),
       "The Studio control must clearly describe the transparent 3D box.");
     assert(moveGuideText.includes("depth equals the screen height") &&
-      moveGuideText.includes("rotate, pan and zoom"),
-      "Studio must explain the viewport-sized 3D box and how to inspect its volume.");
-    assert.deepEqual(studioArena.arena,boxAtStartup.arena,
-      "Opening Studio must not change the screen-defined box geometry.");
-    await page.locator("#myPresetsClose").click();
+      moveGuideText.includes("rotate, pan and zoom") &&
+      moveGuideText.includes("only while Studio is open"),
+      "Studio must explain its viewport-sized box and Studio-only wall lifetime.");
+    await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
+
+    // Selecting another preset inside Studio must keep Studio open and rebuild the box.
+    const alternateStudioPreset = await page.locator("#presetGuideBase").evaluate((select,current) =>
+      Array.from(select.options).find(option => option.value && option.value !== current)?.value || "",
+      boxAtStartup.preset);
+    assert(alternateStudioPreset, "Studio needs an alternate preset for the selection test.");
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator("#presetGuideBase").selectOption(alternateStudioPreset);
+    await page.waitForFunction(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return document.querySelector("#myPresetsPanel").open &&
+        snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
+    }, null, { timeout: 8000 });
+    assert.equal(await page.locator("#myPresetsPanel").evaluate(panel => panel.open), true,
+      "Loading a preset from Studio must not close Studio.");
+
+    // Starting an empty universe inside Studio must also leave its box active.
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator("#presetGuideStartEmpty").click();
+    await page.waitForFunction(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return document.querySelector("#myPresetsPanel").open &&
+        snapshot.emptySpace === true &&
+        snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
+    }, null, { timeout: 8000 });
+    studioArena = await page.evaluate(() => ({
+      arena:window.GravitySimulator.snapshot().billiardsArena,
+      visible:window.GravitySimulator.snapshot().billiardsBoxVisible
+    }));
+    assert.equal(studioArena.visible, true,
+      "Starting an empty universe inside Studio must show the box by default.");
+
     const edgeCountBeforeCameraTurn = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
     await page.locator("#camYaw").evaluate(el => {
       el.value = String(Number(el.value) + 35);
@@ -213,8 +243,21 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
       edgeCountBeforeZoom, { timeout: 8000 });
     const boxAfterZoom = await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena);
-    assert.deepEqual(boxAfterZoom,boxAtStartup.arena,
+    assert.deepEqual(boxAfterZoom,studioArena.arena,
       "Zooming must reveal the fixed box volume without resizing or moving its physical boundaries.");
+
+    await page.locator("#myPresetsClose").click();
+    await page.waitForFunction(() => window.GravitySimulator.snapshot().billiardsArena === null,
+      null, { timeout: 8000 });
+    const edgeCountAfterClose = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(() => window.__gravityBoxEdgeStrokeCount), edgeCountAfterClose,
+      "Closing Studio must stop drawing the box and disable its wall rebounds.");
+
+    // Restore the startup preset for the rest of the smoke test; the ordinary simulator stays box-free.
+    await page.locator("#preset").selectOption(boxAtStartup.preset);
+    assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena), null,
+      "Loading a preset in the ordinary simulator must not create the Studio box.");
 
     const startup = await page.evaluate(() => ({
       canvas: {
