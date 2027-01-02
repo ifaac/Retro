@@ -113,6 +113,7 @@ async function runTests(){
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset from a paused simulation starts playback.");
     var baseDefinition=w.GravitySimulatorPresets[builtInName];
     var original=sim.snapshot();
+    check(original.billiardsArena===null,"Built-in presets start with no billiards table.");
     check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
     check(original.bodies.length===64,"Started from the full 64-body Solar System configuration.");
 
@@ -127,6 +128,12 @@ async function runTests(){
 
     // Built-in names must be rejected by the visible save interface.
     var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
+    var arenaToggle=panel.querySelector("#myPresetArenaEnabled");
+    check(!!arenaToggle&&!!panel.querySelector("#myPresetArenaFit"),"Universe Studio contains its own optional billiards-table controls.");
+    arenaToggle.checked=true;
+    arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
+    var arenaSnapshot=sim.snapshot().billiardsArena;
+    check(!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return n>0;}),"Enabling the Studio table creates a finite 3D arena.");
     nameInput.value=builtInName;save.click();
     check(panel.querySelector("#presetGuideStatus").textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
 
@@ -164,6 +171,7 @@ async function runTests(){
     check(badFileRejected&&store.names().indexOf(TEST_NAME)>=0,"A damaged JSON file is rejected without deleting existing presets.");
     check(!!d.getElementById("presetFileLocation")&&!!d.getElementById("presetFileExport")&&!!d.getElementById("presetFileImport"),"Universe Studio provides persistent-file, import and backup controls.");
     var stored=JSON.parse(w.localStorage.getItem(KEY));
+    check(!!stored[TEST_NAME].billiardsArena,"Saving a custom universe persists its Studio billiards table.");
     check(stored[TEST_NAME].bodies.length===65,"All 65 body states are written to local storage.");
     check(!w.GravitySimulatorPresets[TEST_NAME].settings.moonTiers,"The saved Solar System preset does not expose the built-in moon-tier selector.");
 
@@ -209,6 +217,7 @@ async function runTests(){
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
+    check(sim.snapshot().billiardsArena===null,"Loading a built-in preset keeps the Studio table off.");
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
@@ -241,6 +250,7 @@ async function runTests(){
     check(d.getElementById("play").textContent==="Play","Playback is paused before reopening a saved universe from the Studio list.");
     row.querySelector("button").click();
     var loaded=sim.snapshot();
+    check(!!loaded.billiardsArena&&loaded.billiardsArena.halfSize.every(function(n){return n>0;}),"Opening a saved universe restores its Studio billiards table.");
     var mainAfterListLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterListLoad.selectedIndex===0&&mainAfterListLoad.value===""&&mainAfterListLoad.options[0].textContent===TEST_NAME,"The saved-universe list loads the user preset while the right-panel selector remains at the top.");
     check(d.getElementById("play").textContent==="Pause","Opening a saved universe from the Studio list automatically resumes playback.");
@@ -289,6 +299,7 @@ async function runTests(){
     guideDialog.querySelector("#presetGuideStartEmpty").click();
     var emptySnapshot=sim.snapshot();
     check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
+    check(emptySnapshot.billiardsArena===null,"Starting empty space clears any previous table.");
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
     d.getElementById("reset").click();
     check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");

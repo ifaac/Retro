@@ -40,6 +40,24 @@ assert.strictEqual(GravitySimulatorPresets['Solar legacy'].settings.physics.zona
   'legacy user presets inherit the Solar System base preset zonal-gravity default');
 assert.throws(()=>S.importFile(file({'Bad zonal':{baseId:'solar-system',zonalHarmonics:'yes',bodies:[body(1)]}}),true),
   /invalid planetary zonal-gravity setting/);
+// User-created billiards tables survive save, registration and JSON import/export.
+const arenaFixture={
+ center:[1,2,3],
+ axes:[[1,0,0],[0,1,0],[0,0,1]],
+ halfSize:[10,20,30]
+};
+S.save('Arena custom',Object.assign(snap(8),{billiardsArena:arenaFixture}));
+assert.deepStrictEqual(GravitySimulatorPresets['Arena custom'].settings.billiardsArena,arenaFixture);
+assert.deepStrictEqual(JSON.parse(S.exportFile()).presets['Arena custom'].billiardsArena,arenaFixture);
+S.remove('Arena custom');
+S.importFile(file({'Arena roundtrip':Object.assign(snap(9),{billiardsArena:arenaFixture})}),true);
+assert.deepStrictEqual(GravitySimulatorPresets['Arena roundtrip'].settings.billiardsArena,arenaFixture);
+assert.deepStrictEqual(JSON.parse(S.exportFile()).presets['Arena roundtrip'].billiardsArena,arenaFixture);
+assert.throws(()=>S.importFile(file({'Bad arena':Object.assign(snap(1),{
+ billiardsArena:{center:[0,0,0],axes:[[2,0,0],[0,1,0],[0,0,1]],halfSize:[1,1,1]}
+})}),true),/axes must be normalized/);
+S.remove('Arena roundtrip');
+
 mem['gravitySimulator.userPresets.v1']='{broken';S.save('New',snap(4));
 assert.strictEqual(mem['gravitySimulator.userPresets.v1.damaged'],'{broken');
 console.log('preset store: all checks passed');

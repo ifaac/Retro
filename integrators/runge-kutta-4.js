@@ -55,6 +55,7 @@
       var dt = step / sub, half = dt / 2, i, k, b, n;
       for (k = 0; k < sub; k++) {
         if (q.collide) q.collide();
+        if (q.resolveArena) q.resolveArena();
         b = bodiesFor(q); n = b.length; ensure(n);
         if (!q.accelerationIsValid()) q.computeAccelerations();
         b = bodiesFor(q);
@@ -79,6 +80,7 @@
           body.vy = work.vy0[i] + sixth * (work.k1vy[i] + 2 * work.k2vy[i] + 2 * work.k3vy[i] + work.k4vy[i]);
           body.vz = work.vz0[i] + sixth * (work.k1vz[i] + 2 * work.k2vz[i] + 2 * work.k3vz[i] + work.k4vz[i]);
         }
+        if (q.resolveArena) q.resolveArena();
         /* Keep the acceleration cache consistent with the accepted end state. */
         q.computeAccelerations();
       }
