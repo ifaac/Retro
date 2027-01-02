@@ -15,5 +15,6 @@ em++ gravity_core.cpp \
   -sENVIRONMENT=web,node \
   -sALLOW_MEMORY_GROWTH=1 \
   -sFILESYSTEM=0 \
+  -sEXPORTED_RUNTIME_METHODS='["HEAPF64"]' \\
   -sEXPORTED_FUNCTIONS='["_malloc","_free","_gravity_newtonian_zonal","_gravity_eih1pn_zonal"]' \
   -o dist/gravity-core.js
