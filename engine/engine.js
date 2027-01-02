@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,selectedIntegrationSubsteps=null;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -15,22 +15,33 @@ function activePhysicsSettings(){
 }
 function syncPhysicsModelUI(){
  var select=$("physicsModel"),hint=$("physicsModelHint");
- var physics=activePresetSettings().physics||{};
+ var physics=activePresetSettings().physics||{},integration=activeIntegrationSettings();
  var model=selectedPhysicsModel||physics.model||"newtonian";
  var zonalControl=$("zonalHarmonicsControl"),zonalInput=$("zonalHarmonics"),zonalHint=$("zonalHarmonicsHint");
+ var substepsSelect=$("integrationSubsteps"),substepsHint=$("integrationSubstepsHint");
  var zonalAvailable=physics.zonalHarmonicsAvailable===true&&!isEmptySpace;
+ var presetSubsteps=Number.isInteger(integration.substeps)&&integration.substeps>0?integration.substeps:1;
+ var substeps=selectedIntegrationSubsteps||presetSubsteps,method=model==="eih1pn"?"RK4":"KDK";
  if(select&&select.value!==model)select.value=model;
+ if(substepsSelect)substepsSelect.value=selectedIntegrationSubsteps?String(selectedIntegrationSubsteps):"preset";
  var showZonalControl=zonalAvailable&&model==="newtonian";
  if(zonalControl){zonalControl.hidden=!showZonalControl;zonalControl.style.display=showZonalControl?"":"none"}
  if(zonalInput)zonalInput.checked=selectedZonalHarmonics;
  if(zonalHint){zonalHint.hidden=!showZonalControl;zonalHint.style.display=showZonalControl?"":"none"}
  if(hint)hint.textContent=model==="eih1pn"
-  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4; the 1PN approximation is not exact General Relativity."
+  ?"Full N-body EIH 1PN point-mass gravity. Uses unsoftened forces and RK4 with "+substeps+" substeps per outer timestep; the 1PN approximation is not exact General Relativity."
   :(zonalAvailable&&selectedZonalHarmonics
-    ?"Unsoftened Newtonian point-mass gravity with planetary oblateness and fixed spin-axis J2/J4/J6 corrections, using KDK integration."
-    :"Unsoftened Newtonian point-mass gravity with KDK integration.");
+    ?"Unsoftened Newtonian point-mass gravity with planetary oblateness and fixed spin-axis J2/J4/J6 corrections, using KDK with "+substeps+" substeps per outer timestep."
+    :"Unsoftened Newtonian point-mass gravity with KDK using "+substeps+" substeps per outer timestep.");
+ if(substepsHint)substepsHint.textContent=selectedIntegrationSubsteps
+  ?substeps+" "+method+" substeps selected. Higher counts divide the same outer timestep more finely but require more force evaluations; 64 is the most computationally expensive option."
+  :"Using the preset default of "+presetSubsteps+" "+method+" substep"+(presetSubsteps===1?"":"s")+". Choose 8, 16, 32 or 64 to increase integration resolution without changing the preset's initial conditions.";
 }
 function activeIntegrationSettings(){return activePresetSettings().integration||{}}
+function activeIntegratorConfiguration(){
+ var physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model],integration=activeIntegrationSettings();
+ return {method:model&&model.integrator||integration.method,substeps:selectedIntegrationSubsteps||integration.substeps||1};
+}
 var presetUIOwner=null,presetUIInstance=null;
 function syncPresetUI(){
  var d=isEmptySpace?null:activePresetDefinition();
@@ -188,8 +199,8 @@ function collide(){
  if(resolved&&resolved.changed)accOK=false;
 }
 function step(){
- var q=activeIntegrationSettings(),physics=activePhysicsSettings(),model=window.GravityPhysicsModels[physics.model];
- var method=model&&model.integrator||q.method,integrator=window.GravityIntegrators[method];
+ var q=activeIntegrationSettings(),config=activeIntegratorConfiguration();
+ var integrator=window.GravityIntegrators[config.method];
  if(!integrator||typeof integrator.advance!=="function")throw new Error("Invalid active integrator.");
  var driftWithCollisions=null,collision=activePresetSettings().collision||{};
  if(physics.model==="newtonian"&&!$("merge").checked){
@@ -201,7 +212,7 @@ function step(){
   };
  }
  integrator.advance({
-  bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,
+  bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:config.substeps,
   computeAccelerations:accel,accelerationIsValid:function(){return accOK},
   collide:collide,driftWithCollisions:driftWithCollisions
  });
