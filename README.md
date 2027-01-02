@@ -2,6 +2,8 @@
 
 This repository preserves the last verified JavaScript-runtime snapshot from the production simulator before the later production switch to implicit EIH KDK and the subsequent 64-substep KDK configuration.
 
+**A note about intent:** I made this as a fun project for exploration and play. It is not intended to be taken seriously as a scientific tool or used to draw scientific conclusions.
+
 **Source snapshot:** `ifaac/Gravity-Simulator-3D` commit `594a9d353d2e73bfd9caa5d9a99373cae6a2158c`  
 **Date:** 2026-12-28  
 **Historical commit:** https://github.com/ifaac/Gravity-Simulator-3D/commit/594a9d353d2e73bfd9caa5d9a99373cae6a2158c
@@ -9,7 +11,7 @@ This repository preserves the last verified JavaScript-runtime snapshot from the
 ## What this version runs
 
 - The browser application computes physics in JavaScript. The entry point is `bootstrap.js`, which loads the JavaScript physics, integrator, preset, UI and engine modules.
-- Newtonian gravity is unsoftened in every built-in preset and uses the original JavaScript leapfrog KDK integrator with each preset's own step settings. At every non-zero separation the monopole force follows the inverse-square point-mass law. At exact coordinate overlap, the undefined zero-separation pair force is skipped; it is not regularized. With **Merge on collision** checked, overlapping bodies merge as before. When it is unchecked, bodies instead undergo hard-sphere elastic impacts; the default coefficient of restitution is 1.00 (perfectly elastic), and the control can be reduced for less-bouncy impacts. Newtonian KDK uses swept-sphere collision checks during each drift substep to prevent fast bodies tunnelling through one another. The collision response is translational: bodies do not yet have spin or friction. For example, the Solar System preset uses 4 substeps and Sun–Earth–Moon uses 1.
+- Newtonian gravity is unsoftened in every built-in preset and uses the original JavaScript leapfrog KDK integrator with each preset's own step settings. At every non-zero separation the monopole force follows the inverse-square point-mass law. At exact coordinate overlap, the undefined zero-separation pair force is skipped; it is not regularized. **Merge on collision is off by default:** overlapping bodies instead undergo hard-sphere elastic impacts, so you can play billiards with planets. The default coefficient of restitution is 1.00 (perfectly elastic), and the control can be reduced for less-bouncy impacts. Turn **Merge on collision** on to use the simplified overlap-merging model. Newtonian KDK uses swept-sphere collision checks during each drift substep to prevent fast bodies tunnelling through one another. The collision response is translational: bodies do not yet have spin or friction. For example, the Solar System preset uses 4 substeps and Sun–Earth–Moon uses 1.
 - EIH 1PN uses the JavaScript fourth-order Runge–Kutta (RK4) integrator.
 - This snapshot has no WebAssembly physics Worker and no selectable 64-substep KDK mode.
 

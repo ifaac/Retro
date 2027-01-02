@@ -78,12 +78,22 @@ const EXPECTED_PRESETS = [
     }, null, { timeout: 30000 });
     // The drawer should reveal at the right edge and remain open when the
     // pointer leaves, so users can work across the canvas and edit body controls.
-    const initialDrawerState = await page.evaluate(() => ({
-      collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
-      tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
-    }));
+    const initialDrawerState = await page.evaluate(() => {
+      const merge = document.querySelector("#merge");
+      const elastic = document.querySelector("#elasticControls");
+      return {
+        collapsed: document.querySelector("#app").classList.contains("panel-collapsed"),
+        tabWidth: document.querySelector("#panelToggle").getBoundingClientRect().width,
+        mergeChecked: merge.checked,
+        elasticControlsVisible: !elastic.hidden && getComputedStyle(elastic).display !== "none"
+      };
+    });
     assert.equal(initialDrawerState.collapsed, true, "Controls must start hidden.");
     assert(initialDrawerState.tabWidth <= 24, "Desktop arrow tab must remain slim.");
+    assert.equal(initialDrawerState.mergeChecked, false,
+      "Merge on collision must be off by default for elastic billiard impacts.");
+    assert.equal(initialDrawerState.elasticControlsVisible, true,
+      "Elastic collision controls must be available by default.");
     await page.mouse.move(1438, 450);
     await page.waitForFunction(() =>
       document.querySelector("#controlsPanel").getBoundingClientRect().width > 300
