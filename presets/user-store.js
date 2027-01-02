@@ -47,12 +47,45 @@
     return Object.keys(presets).map(function (k) { return presets[k]; })
       .filter(function (p) { return p.id === id; })[0];
   }
+  function copyArena(value) {
+    if (value == null) return null;
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        !Array.isArray(value.center) || value.center.length !== 3 ||
+        !value.center.every(Number.isFinite) ||
+        !Array.isArray(value.axes) || value.axes.length !== 3 ||
+        !Array.isArray(value.halfSize) || value.halfSize.length !== 3 ||
+        !value.halfSize.every(function (n) { return Number.isFinite(n) && n > 0; })) {
+      throw new Error("The billiards arena has invalid dimensions or centre.");
+    }
+    value.axes.forEach(function (axis) {
+      if (!Array.isArray(axis) || axis.length !== 3 || !axis.every(Number.isFinite)) {
+        throw new Error("The billiards arena axes must be finite 3D vectors.");
+      }
+    });
+    for (var i = 0; i < 3; i++) {
+      var length = Math.hypot(value.axes[i][0],value.axes[i][1],value.axes[i][2]);
+      if (Math.abs(length-1) > 1e-6) throw new Error("The billiards arena axes must be normalized.");
+      for (var j = 0; j < i; j++) {
+        var dot = value.axes[i][0]*value.axes[j][0]+value.axes[i][1]*value.axes[j][1]+value.axes[i][2]*value.axes[j][2];
+        if (Math.abs(dot) > 1e-6) throw new Error("The billiards arena axes must be perpendicular.");
+      }
+    }
+    return {
+      center:value.center.slice(),
+      axes:value.axes.map(function (axis) { return axis.slice(); }),
+      halfSize:value.halfSize.slice()
+    };
+  }
   /* A record keeps the bodies; units and physics come from the built-in preset it started from. */
   function register(name, record) {
     var base = byId(record.baseId);
     if (!base || !Array.isArray(record.bodies)) return;
     var settings = Object.assign({}, base.settings);
     settings.physics = Object.assign({}, base.settings.physics || {});
+    var arena = null;
+    try { arena = copyArena(record.billiardsArena); } catch (e) { arena = null; }
+    if (arena) settings.billiardsArena = arena;
+    else delete settings.billiardsArena;
     var savedModel = record.physicsModel || settings.physics.model;
     if (root.GravityPhysicsModels && root.GravityPhysicsModels[savedModel]) settings.physics.model = savedModel;
     if (record.zonalHarmonics != null) settings.physics.zonalHarmonics = record.zonalHarmonics === true;
@@ -88,6 +121,7 @@
         throw new Error("Preset " + name + " names an unavailable physics model: " + record.physicsModel);
       if (record.zonalHarmonics != null && typeof record.zonalHarmonics !== "boolean")
         throw new Error("Preset " + name + " has an invalid planetary zonal-gravity setting.");
+      if (record.billiardsArena != null) copyArena(record.billiardsArena);
       record.bodies.forEach(function (body, index) {
         var invalid = [];
         if (!body || typeof body !== "object") invalid.push("body");
@@ -126,6 +160,7 @@
         baseId: snapshot.baseId,
         physicsModel: snapshot.physicsModel || (byId(snapshot.baseId).settings.physics || {}).model || "newtonian",
         zonalHarmonics: snapshot.zonalHarmonics === true,
+        billiardsArena: copyArena(snapshot.billiardsArena),
         bodies: snapshot.bodies.map(function (b) {
           var out = {};
           Object.keys(b).forEach(function (k) { if (SKIP.indexOf(k) < 0) out[k] = b[k]; });
