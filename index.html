@@ -40,7 +40,7 @@ aside{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-left:
 #app.panel-collapsed #controlsPanel{width:0;flex-basis:0;padding:0;border-left-width:0;opacity:0;visibility:hidden;overflow:hidden;pointer-events:none;transition:width .28s ease,flex-basis .28s ease,padding .28s ease,border-width .28s ease,opacity .18s ease,visibility 0s linear .28s}
 #panelToggle{position:fixed;z-index:12;top:50%;right:0;transform:translateY(-50%);display:grid;place-items:center;width:18px;height:66px;padding:0;border:1px solid rgba(115,234,255,.82);border-right:0;border-radius:8px 0 0 8px;color:#fff4ff;font-size:20px;line-height:1;background:linear-gradient(155deg,#5b277e,#243d86 62%,#087e91);box-shadow:0 4px 20px rgba(0,0,0,.4),0 0 18px rgba(100,111,255,.28);transition:right .28s ease,filter .16s ease,box-shadow .16s ease}
 #panelToggle:hover{filter:brightness(1.2);box-shadow:0 0 22px rgba(93,234,255,.32)}
-#app:not(.panel-collapsed) #panelToggle{right:320px}
+#panelToggle[aria-expanded="true"]{right:320px}
 
 h1{font-size:17px;margin:0 0 2px;letter-spacing:.01em}
 .sub{color:var(--mute);margin:0 0 12px;font-size:13px}
