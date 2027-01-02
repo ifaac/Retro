@@ -8,6 +8,8 @@
   dialog.innerHTML = `
     <h2 style="font-size:19px;margin:0 0 12px">How the physics works — and why the bodies may drift</h2>
 
+    <p><b>A note about this project:</b> I made this as a fun project for enjoyment and experimentation, not as a serious scientific tool. Its simulations are simplified and should not be used to draw scientific conclusions.</p>
+
     <p>This is a <b>real-time, three-dimensional N-body simulation</b>, not a pre-rendered animation with fixed orbital paths. At every integration step, the active force model evaluates the interaction between bodies using their current positions and, where required, their velocities. Each body influences all the others, so trajectories evolve in response to their mutual gravitational interactions.</p>
 
     <p>Choose <b>Newtonian gravity</b> or <b>Relativistic gravity — EIH 1PN</b> in the Simulation section. Newtonian is the default and uses unsoftened point-mass gravity with each preset's kick-drift-kick (KDK) leapfrog step settings. The Solar System preset additionally offers an optional <b>planetary rotational gravity (J2/J4/J6)</b> correction; it uses fixed spin-axis directions and exterior axisymmetric gravity harmonics. Switching the force model does not reload the bodies, reset simulation time or clear their trails. A new built-in preset loads with its own default model; a saved user preset remembers its model and zonal-gravity choice.</p>
