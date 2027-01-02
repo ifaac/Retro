@@ -274,6 +274,37 @@ const EXPECTED_PRESETS = [
     assert.equal(await page.evaluate(() => window.__gravityBoxEdgeStrokeCount), edgeCountAfterClose,
       "Closing Studio must stop drawing the box and disable its wall rebounds.");
 
+    // A queued native close event must not deactivate Studio after an immediate reopen.
+    await page.evaluate(() => {
+      document.querySelector("#myPresetsClose").click();
+      document.querySelector("#myPresetsToggle").click();
+    });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#myPresetsPanel");
+      const snapshot = window.GravitySimulator.snapshot();
+      return panel.open && snapshot.billiardsArena && snapshot.billiardsBoxVisible === true;
+    }, null, { timeout: 8000 });
+    await page.waitForTimeout(0);
+    assert.equal(await page.locator("#myPresetsPanel").evaluate(panel => panel.open), true,
+      "Universe Studio must reopen immediately after closing.");
+    assert(!!(await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena)),
+      "A delayed close event must not disable the reopened Studio box.");
+
+    // The launcher must also support ordinary close/reopen cycles after the close event settles.
+    await page.locator("#myPresetsToggle").click();
+    await page.waitForFunction(() =>
+      !document.querySelector("#myPresetsPanel").open &&
+      window.GravitySimulator.snapshot().billiardsArena === null,
+      null, { timeout: 8000 });
+    await page.locator("#myPresetsToggle").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#myPresetsPanel").open &&
+      !!window.GravitySimulator.snapshot().billiardsArena,
+      null, { timeout: 8000 });
+    await page.locator("#myPresetsClose").click();
+    await page.waitForFunction(() => window.GravitySimulator.snapshot().billiardsArena === null,
+      null, { timeout: 8000 });
+
     // Restore the startup preset for the rest of the smoke test; the ordinary simulator stays box-free.
     await page.locator("#preset").selectOption(boxAtStartup.preset);
     assert.equal(await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena), null,
