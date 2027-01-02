@@ -800,7 +800,8 @@ const EXPECTED_PRESETS = [
       stageHeight: document.querySelector("#stage").getBoundingClientRect().height,
       toggleWidth: document.querySelector("#panelToggle").getBoundingClientRect().width
     }));
-    assert(mobileOpen.toggleWidth <= 38, "Mobile arrow tab must remain compact.");
+    assert(mobileOpen.toggleWidth >= 56 && mobileOpen.toggleWidth <= 72,
+      "Mobile arrow tab must match the compact production drawer width.");
     assert(mobileOpen.panelHeight > 350 && mobileOpen.stageHeight > 350,
       "Mobile controls must share the viewport with the simulation.");
     await page.locator("#panelToggle").click();
