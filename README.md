@@ -17,10 +17,6 @@ This repository preserves the last verified JavaScript-runtime snapshot from the
 
 The C++/WebAssembly prototype that existed separately in the source repository at that time is deliberately not included here. This Retro repository is intended to keep the runnable JavaScript simulator distinct from the later Wasm/KDK work.
 
-## Full-screen controls
-
-The controls panel is hidden on first load so the simulation can use the full viewport. On desktop, move the pointer to the far-right edge to reveal it. Once open, it stays open while users select bodies, edit controls or move across the canvas; it closes only when the arrow tab is clicked or Escape is pressed. The slim arrow tab can also be clicked to close an open panel. After a manual close, the pointer must leave the right-edge reveal zone before edge hover can open it again, preventing an immediate reopen. On touch screens and narrow screens, tap the handle to open or close the bottom drawer.
-
 ## Run locally
 
 Serve this directory over HTTP (rather than opening `index.html` as a `file://` URL). For example:
