@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null,billiardsBoxVisible=true,billiardsStudioActive=false;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null,billiardsBoxVisible=true,billiardsStudioActive=false,studioCameraFrame=null,studioCameraAngles=null;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -139,6 +139,7 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
   running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
+ if(billiardsStudioActive)resetStudioCameraFrame();
  window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();billiardsArena=billiardsStudioActive?createBilliardsArena():null;clearForm();info();
 }
 function startEmpty(baseName){
@@ -159,6 +160,7 @@ function startEmpty(baseName){
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
+if(billiardsStudioActive)resetStudioCameraFrame();
 billiardsArena=billiardsStudioActive?createBilliardsArena():null;
 cv.classList.remove("place","grabbing");clearForm();
  pre.selectedIndex=-1;syncCameraUI();info();
@@ -242,12 +244,51 @@ function resolveBilliardsArena(){
 
 /* ---------- 3D camera and projection ---------- */
 function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
-function basis(){
+function standardBasis(){
 var y=camera.yaw*Math.PI/180,p=camera.pitch*Math.PI/180,r=camera.roll*Math.PI/180;
 var cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
 var r0=[cy,sy,0],u0=[-sp*sy,sp*cy,cp],n=[cp*sy,-cp*cy,sp];
 return{right:[r0[0]*cr+u0[0]*sr,r0[1]*cr+u0[1]*sr,r0[2]*cr+u0[2]*sr],
 up:[-r0[0]*sr+u0[0]*cr,-r0[1]*sr+u0[1]*cr,-r0[2]*sr+u0[2]*cr],n:n};
+}
+function rotateAroundAxis(vector,axis,angle){
+var c=Math.cos(angle),s=Math.sin(angle);
+var cross=[axis[1]*vector[2]-axis[2]*vector[1],axis[2]*vector[0]-axis[0]*vector[2],axis[0]*vector[1]-axis[1]*vector[0]];
+var projection=axis[0]*vector[0]+axis[1]*vector[1]+axis[2]*vector[2];
+return vector.map(function(value,i){return value*c+cross[i]*s+axis[i]*projection*(1-c)});
+}
+function studioBasis(){
+var base=studioCameraFrame,dy=(camera.yaw-studioCameraAngles.yaw)*Math.PI/180;
+var dp=(camera.pitch-studioCameraAngles.pitch)*Math.PI/180;
+var dr=(camera.roll-studioCameraAngles.roll)*Math.PI/180;
+/* Studio yaw rotates around the fixed vertical axis of the billiards box. */
+var right=rotateAroundAxis(base.right,base.up,dy);
+var up=base.up.slice();
+var n=rotateAroundAxis(base.n,base.up,dy);
+/* Pitch then turns around the yawed camera-right axis; roll stays around the view axis. */
+up=rotateAroundAxis(up,right,-dp);
+n=rotateAroundAxis(n,right,-dp);
+right=rotateAroundAxis(right,n,dr);
+up=rotateAroundAxis(up,n,dr);
+return{right:right,up:up,n:n};
+}
+function basis(){
+if(billiardsStudioActive&&studioCameraFrame&&studioCameraAngles)return studioBasis();
+return standardBasis();
+}
+function resetStudioCameraFrame(){
+if(!billiardsStudioActive)return;
+studioCameraFrame=standardBasis();
+studioCameraAngles={yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll};
+}
+function cameraAnglesForFrame(frame){
+var n=frame.n,p=Math.asin(clamp(n[2],-1,1)),cp=Math.cos(p);
+var y=Math.abs(cp)>1e-8?Math.atan2(n[0],-n[1]):0;
+var r0=[Math.cos(y),Math.sin(y),0],u0=[-Math.sin(p)*Math.sin(y),Math.sin(p)*Math.cos(y),Math.cos(p)];
+var right=frame.right;
+var roll=Math.atan2(right[0]*u0[0]+right[1]*u0[1]+right[2]*u0[2],right[0]*r0[0]+right[1]*r0[1]+right[2]*r0[2]);
+function degrees(angle){var value=angle*180/Math.PI;return ((value+540)%360)-180}
+return{yaw:degrees(y),pitch:p*180/Math.PI,roll:degrees(roll)};
 }
 var camExtent=0;
 function updateExtent(){camExtent=0;bodies.forEach(function(b){var d=Math.hypot(b.x-view.cx,b.y-view.cy,b.z-view.cz);if(d>camExtent)camExtent=d})}
@@ -903,10 +944,27 @@ window.GravitySimulator={
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
   setBilliardsStudioActive:function(active){
-   billiardsStudioActive=active===true;
-   if(billiardsStudioActive){billiardsArena=createBilliardsArena();billiardsBoxVisible=true;}
-   else{billiardsArena=null;}
+   if(active===true){
+    if(!billiardsStudioActive){
+     studioCameraFrame=standardBasis();
+     studioCameraAngles={yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll};
+     billiardsStudioActive=true;
+     billiardsArena=createBilliardsArena();
+     billiardsBoxVisible=true;
+    }
+   }else if(billiardsStudioActive){
+    var currentFrame=basis(),normalAngles=cameraAnglesForFrame(currentFrame);
+    camera.yaw=normalAngles.yaw;camera.pitch=normalAngles.pitch;camera.roll=normalAngles.roll;
+    billiardsStudioActive=false;studioCameraFrame=null;studioCameraAngles=null;billiardsArena=null;
+    syncCameraUI();
+   }else{
+    billiardsArena=null;
+   }
    info();return copyBilliardsArena(billiardsArena);
+  },
+  cameraBasis:function(){
+   var frame=basis();
+   return{right:frame.right.slice(),up:frame.up.slice(),n:frame.n.slice()};
   },
   setBilliardsArena:function(visible){
    if(!billiardsArena)billiardsArena=createBilliardsArena();
