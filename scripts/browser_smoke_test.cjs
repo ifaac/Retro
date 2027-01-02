@@ -240,11 +240,16 @@ const EXPECTED_PRESETS = [
         snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
     }, alternateStudioPreset, { timeout: 8000 });
 
-    // The box is a fixed 3D volume while the camera turns and zooms in Studio.
+    // Studio yaw must rotate around the fixed vertical axis of the billiards box.
     studioArena = await page.evaluate(() => ({
       arena:window.GravitySimulator.snapshot().billiardsArena,
       visible:window.GravitySimulator.snapshot().billiardsBoxVisible
     }));
+    const cameraUpBeforeYaw = await page.evaluate(() => window.GravitySimulator.cameraBasis().up);
+    const boxUpBeforeYaw = studioArena.arena.axes[1];
+    assert(cameraUpBeforeYaw.every((value,index) => Math.abs(value-boxUpBeforeYaw[index]) < 1e-9),
+      "Studio camera up must initially align with the fixed box vertical axis.");
+    const rightBeforeYaw = await page.evaluate(() => window.GravitySimulator.cameraBasis().right);
     const edgeCountBeforeCameraTurn = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
     await page.locator("#camYaw").evaluate(el => {
       el.value = String(Number(el.value) + 35);
@@ -252,6 +257,11 @@ const EXPECTED_PRESETS = [
     });
     await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
       edgeCountBeforeCameraTurn, { timeout: 8000 });
+    const frameAfterYaw = await page.evaluate(() => window.GravitySimulator.cameraBasis());
+    assert(frameAfterYaw.up.every((value,index) => Math.abs(value-cameraUpBeforeYaw[index]) < 1e-8),
+      "Changing Studio yaw must keep the camera vertical axis aligned with the box height axis.");
+    assert(frameAfterYaw.right.some((value,index) => Math.abs(value-rightBeforeYaw[index]) > 0.1),
+      "Changing Studio yaw must rotate the camera around the box vertical axis.");
     const edgeCountBeforeZoom = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
     await page.locator("#zout").click();
     await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
