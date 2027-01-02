@@ -33,6 +33,11 @@ var style=make("style",document.head,{textContent:[
 "#myPresetsPanel .us-how:before{position:absolute;left:13px;top:12px;color:#77dff9;font:750 10px system-ui,sans-serif;letter-spacing:.05em}#myPresetsPanel .us-how:nth-child(1):before{content:'01'}#myPresetsPanel .us-how:nth-child(2):before{content:'02'}#myPresetsPanel .us-how:nth-child(3):before{content:'03'}#myPresetsPanel .us-how:nth-child(4):before{content:'04'}#myPresetsPanel .us-how b{color:#f3f6ff}",
 "#myPresetsPanel .us-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}#myPresetsPanel .us-value{padding:9px 10px;border:1px solid rgba(114,146,209,.17);border-radius:8px;background:rgba(16,28,53,.65);color:#b9c9e8;font-size:10px;line-height:1.45}#myPresetsPanel .us-value b{display:block;margin-bottom:3px;color:#9be9ff;font-size:11px}",
 "#myPresetsPanel .us-note{margin:11px 0 0;padding:10px 12px;border-left:2px solid #78dfff;border-radius:0 7px 7px 0;background:rgba(52,113,155,.12);color:#c3d6f1;font-size:10px;line-height:1.55}",
+"#myPresetsPanel .us-arena-box{padding:14px 15px;border:1px solid rgba(89,220,255,.32);border-radius:11px;background:radial-gradient(ellipse at 100% 0,rgba(49,199,255,.12),transparent 48%),linear-gradient(145deg,rgba(17,36,68,.9),rgba(12,21,44,.95))}",
+"#myPresetsPanel .us-arena-box p{margin:0;color:#b8cbe9;font-size:11px;line-height:1.55}",
+"#myPresetsPanel .us-arena-toggle{display:flex;align-items:center;gap:9px;margin:12px 0 8px;color:#e3f4ff;font-size:11px;font-weight:700;letter-spacing:0}",
+"#myPresetsPanel .us-arena-toggle input{flex:0 0 17px;width:17px;min-height:17px;height:17px;margin:0;padding:0;accent-color:#69e8ff}",
+"#myPresetsPanel .us-arena-fit{width:100%;margin-top:5px}",
 "#myPresetsPanel .us-play-reminder{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:12px 14px;border:1px solid rgba(120,223,255,.36);border-radius:9px;background:linear-gradient(110deg,rgba(40,102,143,.22),rgba(83,71,150,.17));color:#d8eaff;font-size:11px;line-height:1.55}",
 "#myPresetsPanel .us-play-reminder strong{flex:none;color:#91eaff;letter-spacing:.03em}",
 "#myPresetsPanel .us-manage{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:13px}#myPresetsPanel .us-save-box,#myPresetsPanel .us-list-box{min-width:0;padding:14px;border:1px solid rgba(133,164,225,.23);border-radius:11px;background:rgba(17,29,55,.7)}",
@@ -66,6 +71,8 @@ panel.innerHTML=[
 '<div class="us-play-reminder"><strong>Final step · press Play</strong><span>A new empty system starts paused. After you have added your bodies and set their values, press <b>Play</b> in the Simulation section to start the motion.</span></div>',
 '<h3 class="us-section-title">What each value means</h3>',
 '<div class="us-values"><div class="us-value"><b>m · Mass</b>Body mass in the mass unit used by the selected base preset. The editor minimum is 0.01.</div><div class="us-value"><b>x, y, z · Position</b>Initial location along the three spatial axes, measured from the simulator’s coordinate origin.</div><div class="us-value"><b>vx, vy, vz · Velocity</b>Initial velocity components along x, y and z, measured in the base preset’s length-per-time unit.</div></div>',
+'<h3 class="us-section-title">Cosmic billiards table</h3>',
+'<section class="us-arena-box"><p>Put your universe inside a glowing 3D table. Planets rebound from all six walls using the same restitution setting as planet-to-planet impacts. The table is fixed in world space, so you can orbit the camera without moving the walls.</p><label class="us-arena-toggle" for="myPresetArenaEnabled"><input type="checkbox" id="myPresetArenaEnabled"> Enable the billiards table</label><button type="button" class="us-action secondary us-arena-fit" id="myPresetArenaFit">Fit table to current view</button></section>',
 '<p class="us-note"><b>Units matter.</b> The simulator does not convert values typed into the boxes from SI automatically. Use the mass, distance and velocity units belonging to your chosen base preset. The Drawn body size slider changes appearance only; it does not change gravity. Saved presets retain body values, the selected force model and the planetary zonal-gravity setting when available; units and other physics options come from the selected base preset. Trails, simulation time and camera view are not saved.</p>',
 '<div id="presetFileSlot"></div>',
 '<h3 class="us-section-title">Save and manage your universes</h3>',
@@ -75,7 +82,7 @@ panel.innerHTML=[
 '<footer class="us-foot"><span><b>Your preset library.</b> The browser keeps a local working copy; connect a folder to maintain a separate JSON file on your computer. Use that file for backups or to move presets between devices.</span><span>Built-in systems are never overwritten.</span></footer>',
 '</div>'
 ].join("");
-var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus");
+var baseSelect=panel.querySelector("#presetGuideBase"),savedSelect=panel.querySelector("#presetGuideSaved"),startEmptyButton=panel.querySelector("#presetGuideStartEmpty"),loadSavedButton=panel.querySelector("#presetGuideLoadSaved"),nameInput=panel.querySelector("#myPresetName"),saveButton=panel.querySelector("#myPresetSave"),list=panel.querySelector("#myPresetList"),message=panel.querySelector("#presetGuideStatus"),arenaToggle=panel.querySelector("#myPresetArenaEnabled"),arenaFit=panel.querySelector("#myPresetArenaFit");
 function option(select,value,label){var o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o)}
 function findBuiltInBase(definition){
 var baseId=definition&&(definition.userPreset?definition.baseId:definition.id);
@@ -116,6 +123,9 @@ if(!names.length){option(savedSelect,"","No saved universes yet");savedSelect.di
 else{names.forEach(function(n){option(savedSelect,n,n)});savedSelect.disabled=false;loadSavedButton.disabled=false}
 }
 function close(){if(typeof panel.close==="function"&&panel.open)panel.close();else panel.removeAttribute("open");toggle.setAttribute("aria-expanded","false")}
+function syncArenaControls(){if(arenaToggle)arenaToggle.checked=!!sim.snapshot().billiardsArena}
+arenaToggle.onchange=function(){try{sim.setBilliardsArena(arenaToggle.checked);message.textContent=arenaToggle.checked?"The 3D billiards table is on. Planet impacts use the restitution setting.":"The table is off; space is open again."}catch(error){syncArenaControls();message.textContent=error.message||"Could not change the billiards table."}};
+arenaFit.onclick=function(){try{sim.fitBilliardsArena();syncArenaControls();message.textContent="The table has been fitted around the current view."}catch(error){message.textContent=error.message||"Could not fit the billiards table."}};
 function renderSavedList(){
 list.textContent="";
 var names=store.names();
@@ -128,7 +138,7 @@ var remove=make("button",row,{type:"button",className:"us-action danger",textCon
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){renderChoices();renderSavedList();syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
