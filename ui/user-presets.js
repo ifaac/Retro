@@ -140,11 +140,12 @@ remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot b
 });
 }
 function open(){
- if(panel.open&&panel.matches&&panel.matches(":modal"))panel.close();
  try{
-  if(panel.open&&typeof panel.close==="function")panel.close();
-  if(typeof panel.show==="function")panel.show();
-  else panel.setAttribute("open","");
+  /* Do not close/reopen an already-open dialog; that can queue a stale close event. */
+  if(!panel.open){
+   if(typeof panel.show==="function")panel.show();
+   else panel.setAttribute("open","");
+  }
   toggle.setAttribute("aria-expanded","true");
  }catch(openError){
   /* A stale modeless dialog must not leave the Studio launcher inert. */
@@ -170,7 +171,7 @@ function open(){
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
-panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
+panel.addEventListener("close",function(){/* close events are queued; ignore one belonging to a dialog that has already reopened */if(panel.open)return;toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&panel.open){e.preventDefault();close()}});
 function restoreBaseChoice(name){
 selectBaseChoiceFor(name);
