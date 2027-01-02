@@ -174,6 +174,8 @@ const EXPECTED_PRESETS = [
     await page.locator("#myPresetsToggle").click();
     const moveGuide = page.locator("#myPresetsPanel");
     await moveGuide.waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await moveGuide.evaluate(panel => panel.matches(":modal")), false,
+      "Universe Studio must not block camera interaction with the canvas.");
     const moveGuideText = await moveGuide.textContent();
     assert(moveGuideText.includes("Move selected body by dragging"),
       "Universe Studio guide is missing the selected-body drag option.");
