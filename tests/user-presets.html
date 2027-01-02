@@ -130,10 +130,8 @@ async function runTests(){
     var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
     var arenaToggle=panel.querySelector("#myPresetArenaEnabled");
     check(!!arenaToggle&&!!panel.querySelector("#myPresetArenaFit"),"Universe Studio contains its own optional billiards-table controls.");
-    arenaToggle.checked=true;
-    arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
     var arenaSnapshot=sim.snapshot().billiardsArena;
-    check(!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return n>0;}),"Enabling the Studio table creates a finite 3D arena.");
+    check(arenaToggle.checked&&!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Opening Universe Studio automatically enables a finite 3D billiards table.");
     nameInput.value=builtInName;save.click();
     check(panel.querySelector("#presetGuideStatus").textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
 

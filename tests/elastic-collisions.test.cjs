@@ -105,6 +105,19 @@ const arena={center:[0,0,0],axes:[[1,0,0],[0,1,0],[0,0,1]],halfSize:[5,5,5]};
  assert.ok(Math.abs(bodies[0].x)<=arena.halfSize[0]-0.5);
 }
 
+// A full KDK step must route a Studio-table wall impact through swept collision drift.
+{
+ const bodies=[body(1,1,4,10)];
+ GravityIntegrators.leapfrogKDK.advance({
+  bodies,timeStep:0.2,substeps:1,
+  accelerationIsValid:()=>true,
+  computeAccelerations:()=>{bodies.forEach(b=>{b.ax=0;b.ay=0;b.az=0})},
+  collide:()=>model.resolveOverlaps({bodies,massRadiusScale:1.2,restitution:1}),
+  driftWithCollisions:dt=>model.drift({bodies,massRadiusScale:1.2,restitution:1,timeStep:dt,arena})
+ });
+ close(bodies[0].vx,-10);close(bodies[0].x,3);
+}
+
 // Multiple wall rebounds inside one drift interval are all resolved.
 {
  const bodies=[body(1,1,0,20)];

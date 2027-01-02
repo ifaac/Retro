@@ -27,10 +27,13 @@ const EXPECTED_PRESETS = [
     const nativeFill = CanvasRenderingContext2D.prototype.fill;
     const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
     window.__gravityTrailStrokeStyles = [];
+    window.__gravityArenaStrokeCount = 0;
     CanvasRenderingContext2D.prototype.stroke = function (...args) {
       if (this.canvas && this.canvas.id === "c") {
+        const style = String(this.strokeStyle);
         const styles = window.__gravityTrailStrokeStyles;
-        if (styles.length < 16384) styles.push(String(this.strokeStyle));
+        if (styles.length < 16384) styles.push(style);
+        if (style.includes("83, 226, 255")) window.__gravityArenaStrokeCount++;
       }
       return nativeStroke.apply(this, args);
     };
@@ -170,7 +173,20 @@ const EXPECTED_PRESETS = [
       "Universe Studio guide does not explain the z-box behaviour.");
     assert(moveGuideText.includes("mass and velocity stay unchanged"),
       "Universe Studio guide does not explain which body properties are preserved.");
+    const studioArena = await page.evaluate(() => ({
+      arena: window.GravitySimulator.snapshot().billiardsArena,
+      enabled: document.querySelector("#myPresetArenaEnabled").checked,
+      label: document.querySelector(".us-arena-toggle").textContent
+    }));
+    assert(studioArena.arena && studioArena.arena.axes.length === 3 &&
+      studioArena.arena.halfSize.every(value => Number.isFinite(value) && value > 0),
+      "Opening Universe Studio must create a valid 3D billiards table.");
+    assert.equal(studioArena.enabled, true,
+      "The Studio billiards-table control must be enabled automatically when Studio opens.");
+    assert(studioArena.label.includes("Show the billiards table"),
+      "The Studio table control must clearly describe its visible on/off state.");
     await page.locator("#myPresetsClose").click();
+    await page.waitForFunction(() => window.__gravityArenaStrokeCount >= 12, null, { timeout: 8000 });
 
     const startup = await page.evaluate(() => ({
       canvas: {

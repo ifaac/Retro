@@ -61,6 +61,8 @@ panel.innerHTML=[
 '<section class="us-card empty"><span class="us-tag">01 · Load a universe</span><h3>Choose a complete system</h3><p>Select a preset to load its complete universe, including all its bodies. To create a blank system using that preset’s physics and units, press Start with empty space.</p><label for="presetGuideBase">Choose a preset · loads immediately</label><select id="presetGuideBase" aria-label="Preset to load"></select><button type="button" class="us-action full" id="presetGuideStartEmpty">＋ Start with empty space instead</button></section>',
 '<section class="us-card"><span class="us-tag">02 · Continue building</span><h3>Open a saved universe</h3><p>Return to one of your own saved body arrangements. You can edit it and save another version without changing the built-in presets.</p><label for="presetGuideSaved">Your saved universes</label><select id="presetGuideSaved" aria-label="Saved user presets"></select><button type="button" class="us-action secondary full" id="presetGuideLoadSaved">↗ Open selected universe</button></section>',
 '</div>',
+'<h3 class="us-section-title">Cosmic billiards table</h3>',
+'<section class="us-arena-box"><p>The table switches on automatically when you open Universe Studio. Planets rebound from all six cushions with the selected restitution setting. Close Studio to see the table clearly; the cushions stay fixed in world space as you orbit the camera.</p><label class="us-arena-toggle" for="myPresetArenaEnabled"><input type="checkbox" id="myPresetArenaEnabled"> Show the billiards table</label><button type="button" class="us-action secondary us-arena-fit" id="myPresetArenaFit">Fit table to current view</button></section>',
 '<h3 class="us-section-title">How to build your system</h3>',
 '<div class="us-how-grid">',
 '<div class="us-how"><b>Enter exact values.</b> In the Bodies section, fill in <b>Mass (m)</b>, position <b>x, y, z</b>, and velocity <b>vx, vy, vz</b>. Press <b>Add body</b> to create a body with those values.</div>',
@@ -71,8 +73,7 @@ panel.innerHTML=[
 '<div class="us-play-reminder"><strong>Final step · press Play</strong><span>A new empty system starts paused. After you have added your bodies and set their values, press <b>Play</b> in the Simulation section to start the motion.</span></div>',
 '<h3 class="us-section-title">What each value means</h3>',
 '<div class="us-values"><div class="us-value"><b>m · Mass</b>Body mass in the mass unit used by the selected base preset. The editor minimum is 0.01.</div><div class="us-value"><b>x, y, z · Position</b>Initial location along the three spatial axes, measured from the simulator’s coordinate origin.</div><div class="us-value"><b>vx, vy, vz · Velocity</b>Initial velocity components along x, y and z, measured in the base preset’s length-per-time unit.</div></div>',
-'<h3 class="us-section-title">Cosmic billiards table</h3>',
-'<section class="us-arena-box"><p>Put your universe inside a glowing 3D table. Planets rebound from all six walls using the same restitution setting as planet-to-planet impacts. The table is fixed in world space, so you can orbit the camera without moving the walls.</p><label class="us-arena-toggle" for="myPresetArenaEnabled"><input type="checkbox" id="myPresetArenaEnabled"> Enable the billiards table</label><button type="button" class="us-action secondary us-arena-fit" id="myPresetArenaFit">Fit table to current view</button></section>',
+
 '<p class="us-note"><b>Units matter.</b> The simulator does not convert values typed into the boxes from SI automatically. Use the mass, distance and velocity units belonging to your chosen base preset. The Drawn body size slider changes appearance only; it does not change gravity. Saved presets retain body values, the selected force model and the planetary zonal-gravity setting when available; units and other physics options come from the selected base preset. Trails, simulation time and camera view are not saved.</p>',
 '<div id="presetFileSlot"></div>',
 '<h3 class="us-section-title">Save and manage your universes</h3>',
@@ -138,7 +139,7 @@ var remove=make("button",row,{type:"button",className:"us-action danger",textCon
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){renderChoices();renderSavedList();try{if(!sim.snapshot().billiardsArena)sim.setBilliardsArena(true)}catch(error){message.textContent=error.message||"Could not enable the billiards table."}syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
