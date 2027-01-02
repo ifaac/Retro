@@ -113,7 +113,7 @@ async function runTests(){
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset from a paused simulation starts playback.");
     var baseDefinition=w.GravitySimulatorPresets[builtInName];
     var original=sim.snapshot();
-    check(!!original.billiardsArena&&original.billiardsBoxVisible===true&&original.billiardsArena.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Every built-in preset starts with a visible screen-sized 3D box.");
+    check(original.billiardsArena===null,"The ordinary simulator has no Studio box or billiards-wall collisions.");
     check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
     check(original.bodies.length===64,"Started from the full 64-body Solar System configuration.");
 
@@ -129,9 +129,10 @@ async function runTests(){
     // Built-in names must be rejected by the visible save interface.
     var panel=getPanel(),nameInput=panel.querySelector("#myPresetName"),save=Array.from(panel.querySelectorAll("button")).find(function(b){return b.textContent==="Save preset"});
     var arenaToggle=panel.querySelector("#myPresetArenaEnabled");
-    check(!!arenaToggle&&!!panel.querySelector("#myPresetArenaFit"),"Universe Studio contains its own optional billiards-table controls.");
+    check(!!arenaToggle&&!!panel.querySelector("#myPresetArenaFit"),"Universe Studio contains its own 3D box controls.");
+    check(!panel.matches(":modal"),"Universe Studio leaves the canvas interactive while it is open.");
     var arenaSnapshot=sim.snapshot().billiardsArena;
-    check(arenaToggle.checked&&!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Opening Universe Studio reflects the automatically created 3D box.");
+    check(arenaToggle.checked&&!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Opening Universe Studio creates the screen-sized transparent 3D box.");
     arenaToggle.checked=false;arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===false,"Hiding the box drawing leaves its physical wall volume active.");
     arenaToggle.checked=true;arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
@@ -197,7 +198,7 @@ async function runTests(){
     var mainAfterStudioLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
     check(d.getElementById("play").textContent==="Pause","Loading a saved preset from Universe Studio automatically resumes playback.");
-    check(!guideDialog.open,"Loading a saved preset closes the guide.");
+    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Loading a saved preset keeps Studio open with its 3D box active.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
     guideButton.click();
@@ -218,9 +219,9 @@ async function runTests(){
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
-    check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===true,"Loading any built-in preset creates and shows its 3D box automatically.");
+    check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===true,"Loading a built-in preset inside Studio creates and shows its 3D box.");
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
-    check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
+    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Selecting a complete preset keeps Universe Studio open with its box.");
 
     // Section 01 also loads complete saved user universes and must resume them.
     guideButton.click();
@@ -304,7 +305,7 @@ async function runTests(){
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
     d.getElementById("reset").click();
     check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");
-    check(!guideDialog.open,"Starting an empty system closes the guide.");
+    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Starting an empty system keeps Studio open with its 3D box and walls.");
 
     setField("name","Empty space test body");setField("m",0.5);
     setField("x",1.25);setField("y",-2.5);setField("z",3.75);
