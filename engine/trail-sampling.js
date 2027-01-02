@@ -2,7 +2,7 @@
    points are kept half as often. The path still runs from its start to the body. */
 (function (root) {
   "use strict";
-  var LIMIT = 7000, every = 1, count = 0, live = false;
+  var LIMIT = 7000, every = 1, count = 0, live = false, fullResolution = false;
 
   function halve(b) {
     var n = b.tr.length, until = 0, kept = [];
@@ -19,15 +19,33 @@
     reset: function () { every = 1; count = 0; live = false; },
     /* Keep the newest point for good, before an edit that must not overwrite it. */
     commit: function () { count = 0; live = false; },
+    setFullResolution: function (enabled, bodies) {
+      fullResolution = enabled === true;
+      every = 1; count = 0; live = false;
+      /* Reclaim excess full-resolution history immediately when returning to bounded mode. */
+      if (!fullResolution && bodies && bodies.length) {
+        var longest = 0;
+        bodies.forEach(function (b) { if (!b.tr) b.tr = []; longest = Math.max(longest, b.tr.length); });
+        while (longest > LIMIT) {
+          bodies.forEach(halve);
+          longest = Math.ceil(longest / 2);
+          every *= 2;
+        }
+      }
+    },
+    isFullResolution: function () { return fullResolution; },
     /* c is the barycentre. The newest point follows the body until it is due to be kept. */
     record: function (bodies, c) {
       var longest = 0;
       bodies.forEach(function (b) {
         if (!b.tr) b.tr = [];
         var p = [b.x, b.y, b.z, c.x, c.y, c.z];
-        if (live && b.tr.length) b.tr[b.tr.length - 1] = p; else b.tr.push(p);
+        if (fullResolution) b.tr.push(p);
+        else if (live && b.tr.length) b.tr[b.tr.length - 1] = p;
+        else b.tr.push(p);
         longest = Math.max(longest, b.tr.length);
       });
+      if (fullResolution) return;
       live = ++count < every;
       if (live) return;
       count = 0;
