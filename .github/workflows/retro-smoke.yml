@@ -49,6 +49,7 @@ jobs:
       - name: Run numerical physics regression tests
         run: |
           node tests/wasm-engine-parity.test.cjs
+          node tests/adaptive-kdk-close-approach.test.cjs
           node tests/newtonian-zonal.test.cjs
           node tests/elastic-collisions.test.cjs
           node tests/eih1pn.test.cjs
