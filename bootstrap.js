@@ -3,6 +3,8 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   "data/physical-metadata.js",
   "physics/newtonian.js",
   "physics/eih-1pn.js",
+  "wasm/bridge.js",
+  "physics/wasm-engine.js",
   "physics/merge-overlap.js",
   "physics/elastic-collisions.js",
   "integrators/leapfrog-kdk.js",
@@ -33,7 +35,7 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
   var files = root.GRAVITY_SIMULATOR_SCRIPT_FILES;
   var currentScript = document.currentScript;
   var baseUrl = currentScript && currentScript.src ? currentScript.src : document.baseURI;
-  var assetVersion = "20270102-studio-local-yaw-1";
+  var assetVersion = "20270102-wasm-cpp-engine-1";
 
   function showLoadError(path) {
     var hud = document.getElementById("hud");
@@ -46,7 +48,13 @@ window.GRAVITY_SIMULATOR_SCRIPT_FILES = [
     var script = document.createElement("script");
     script.async = false;
     script.src = new URL(path, baseUrl).href + "?v=" + encodeURIComponent(assetVersion);
-    script.onload = function () { loadNext(index + 1); };
+    script.onload = function () {
+      if (path === "physics/wasm-engine.js" && root.GravityWasmReady) {
+        root.GravityWasmReady.then(function () { loadNext(index + 1); }, function () { loadNext(index + 1); });
+        return;
+      }
+      loadNext(index + 1);
+    };
     script.onerror = function () { showLoadError(path); };
     document.head.appendChild(script);
   }
