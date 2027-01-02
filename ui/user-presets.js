@@ -139,7 +139,34 @@ var remove=make("button",row,{type:"button",className:"us-action danger",textCon
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(true);syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){
+ if(panel.open&&panel.matches&&panel.matches(":modal"))return;
+ try{
+  if(panel.open&&typeof panel.close==="function")panel.close();
+  if(typeof panel.showModal==="function")panel.showModal();
+  else panel.setAttribute("open","");
+  toggle.setAttribute("aria-expanded","true");
+ }catch(openError){
+  /* A stale modeless dialog must not leave the Studio launcher inert. */
+  panel.setAttribute("open","");
+  panel.style.display="block";
+  panel.style.position="fixed";
+  panel.style.zIndex="1000";
+  panel.style.left="50%";
+  panel.style.top="50%";
+  panel.style.transform="translate(-50%,-50%)";
+  toggle.setAttribute("aria-expanded","true");
+  message.textContent="Studio opened in fallback mode: "+(openError.message||String(openError));
+ }
+ try{
+  renderChoices();
+  renderSavedList();
+  if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(true);
+  syncArenaControls();
+ }catch(setupError){
+  message.textContent="Studio opened, but its box setup failed: "+(setupError.message||String(setupError));
+ }
+}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
