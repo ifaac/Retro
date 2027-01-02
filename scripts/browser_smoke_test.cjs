@@ -202,6 +202,24 @@ const EXPECTED_PRESETS = [
       "Studio must explain its viewport-sized box and Studio-only wall lifetime.");
     await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
 
+    // A drag on the exposed canvas must still rotate the camera while Studio is open.
+    const orbitPoint = await page.evaluate(() => {
+      const canvas = document.querySelector("#c").getBoundingClientRect();
+      const studio = document.querySelector("#myPresetsPanel").getBoundingClientRect();
+      const controls = document.querySelector("#controlsPanel").getBoundingClientRect();
+      const left = Math.max(canvas.left, studio.right + 18);
+      const right = Math.min(canvas.right, controls.left - 18);
+      return { x:(left+right)/2, y:canvas.top+canvas.height*0.55, width:right-left };
+    });
+    assert(orbitPoint.width > 100, "Studio must leave a usable canvas strip for camera orbit.");
+    const yawBeforeCanvasDrag = await page.locator("#yawVal").textContent();
+    await page.mouse.move(orbitPoint.x, orbitPoint.y);
+    await page.mouse.down();
+    await page.mouse.move(orbitPoint.x+55, orbitPoint.y, {steps:5});
+    await page.mouse.up();
+    await page.waitForFunction(before => document.querySelector("#yawVal").textContent !== before,
+      yawBeforeCanvasDrag, { timeout: 3000 });
+
     // Selecting another preset inside Studio must keep Studio open and rebuild the box.
     const alternateStudioPreset = await page.locator("#presetGuideBase").evaluate((select,current) =>
       Array.from(select.options).find(option => option.value && option.value !== current)?.value || "",
