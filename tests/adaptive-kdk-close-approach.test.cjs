@@ -17,7 +17,7 @@ const G=1,outerStep=0.01,duration=4.5,restitution=1,sunMassFactor=100;
 
 function makeBodies(includeCollision=true){
  return [sourceSun,sourceMercury].map((source,index)=>({
-  name:source.name,
+  name:source.name,star:source.kind==="star",
   m:source.massUnits*(index===0?sunMassFactor:1),
   x:source.x,y:source.y,z:source.z,
   vx:source.vx,vy:source.vy,vz:source.vz,
@@ -56,7 +56,8 @@ function run(substeps,adaptive,eta=0.02,includeCollision=true){
  for(let outer=0;outer<wholeSteps;outer++){
   const result=window.GravityIntegrators.leapfrogKDK.advance({
    bodies:bodies,timeStep:outerStep,substeps:substeps,
-   adaptiveTimeStep:adaptive,adaptiveEta:eta,maxAdaptiveSubsteps:16384,
+   adaptiveTimeStep:adaptive,adaptiveEta:eta,adaptiveProximityFactor:4,
+   adaptiveCollisionRadiusScale:1.2,adaptiveStarEncountersOnly:true,maxAdaptiveSubsteps:16384,
    accelerationIsValid:()=>accelerationValid,
    computeAccelerations:computeAccelerations,
    collide:collide,
@@ -79,11 +80,11 @@ function run(substeps,adaptive,eta=0.02,includeCollision=true){
 
 const fixed={};
 for(const n of [4,16,32,64])fixed[n]=run(n,false);
-const adaptive=run(4,true,0.001);
+const adaptive=run(4,true,0.00015);
 const reference=run(4096,false,0.02,true);
 const noCollisionReference=run(4096,false,0.02,false);
 
-console.log("Sun mass jump test: solar ephemeris velocities unchanged; Sun mass x100; Sun radius scaled by cbrt(100) as in the UI; e=1.");
+console.log("Sun mass jump test: solar ephemeris velocities unchanged; Sun mass x100; Sun radius scaled by cbrt(100) as in the UI; star-only proximity gating; e=1.");
 for(const n of [4,16,32,64])console.log("fixed "+n+": "+JSON.stringify(fixed[n]));
 console.log("adaptive: "+JSON.stringify(adaptive));
 console.log("reference 4096 with collision: "+JSON.stringify(reference));
