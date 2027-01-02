@@ -165,6 +165,7 @@ function open(){
  try{
   /* Do not close/reopen an already-open dialog; that can queue a stale close event. */
   if(!panel.open){
+   preserveStudioAfterCloseEvent=false;
    if(typeof panel.show==="function")panel.show();
    else panel.setAttribute("open","");
   }
@@ -193,7 +194,7 @@ function open(){
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
-panel.addEventListener("close",function(){if(preserveStudioAfterCloseEvent){preserveStudioAfterCloseEvent=false;toggle.setAttribute("aria-expanded","false");return}/* A queued close event must not deactivate a dialog that has already reopened. */if(panel.open)return;toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
+panel.addEventListener("close",function(){/* A queued close event for an earlier close must not affect a reopened panel. */if(panel.open){preserveStudioAfterCloseEvent=false;return}if(preserveStudioAfterCloseEvent){preserveStudioAfterCloseEvent=false;toggle.setAttribute("aria-expanded","false");return}toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&panel.open){e.preventDefault();close()}});
 function restoreBaseChoice(name){
 selectBaseChoiceFor(name);
