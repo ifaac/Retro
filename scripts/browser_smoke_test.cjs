@@ -215,6 +215,26 @@ const EXPECTED_PRESETS = [
     assert.equal(await page.locator("#myPresetsPanel").evaluate(panel => panel.open), true,
       "Loading a preset from Studio must not close Studio.");
 
+    // The box is a fixed 3D volume while the camera turns and zooms in Studio.
+    studioArena = await page.evaluate(() => ({
+      arena:window.GravitySimulator.snapshot().billiardsArena,
+      visible:window.GravitySimulator.snapshot().billiardsBoxVisible
+    }));
+    const edgeCountBeforeCameraTurn = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
+    await page.locator("#camYaw").evaluate(el => {
+      el.value = String(Number(el.value) + 35);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
+      edgeCountBeforeCameraTurn, { timeout: 8000 });
+    const edgeCountBeforeZoom = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
+    await page.locator("#zout").click();
+    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
+      edgeCountBeforeZoom, { timeout: 8000 });
+    const boxAfterZoom = await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena);
+    assert.deepEqual(boxAfterZoom,studioArena.arena,
+      "Zooming must reveal the fixed box volume without resizing or moving its physical boundaries.");
+
     // Starting an empty universe inside Studio must also leave its box active.
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#presetGuideStartEmpty").click();
@@ -230,21 +250,6 @@ const EXPECTED_PRESETS = [
     }));
     assert.equal(studioArena.visible, true,
       "Starting an empty universe inside Studio must show the box by default.");
-
-    const edgeCountBeforeCameraTurn = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
-    await page.locator("#camYaw").evaluate(el => {
-      el.value = String(Number(el.value) + 35);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
-      edgeCountBeforeCameraTurn, { timeout: 8000 });
-    const edgeCountBeforeZoom = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
-    await page.locator("#zout").click();
-    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
-      edgeCountBeforeZoom, { timeout: 8000 });
-    const boxAfterZoom = await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena);
-    assert.deepEqual(boxAfterZoom,studioArena.arena,
-      "Zooming must reveal the fixed box volume without resizing or moving its physical boundaries.");
 
     await page.locator("#myPresetsClose").click();
     await page.waitForFunction(() => window.GravitySimulator.snapshot().billiardsArena === null,
