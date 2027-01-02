@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null,billiardsBoxVisible=true;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null,billiardsBoxVisible=true,billiardsStudioActive=false;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -139,7 +139,7 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
   running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
- window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();billiardsArena=createBilliardsArena();clearForm();info();
+ window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();billiardsArena=billiardsStudioActive?createBilliardsArena():null;clearForm();info();
 }
 function startEmpty(baseName){
  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
@@ -159,7 +159,7 @@ function startEmpty(baseName){
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
-billiardsArena=createBilliardsArena();
+billiardsArena=billiardsStudioActive?createBilliardsArena():null;
 cv.classList.remove("place","grabbing");clearForm();
  pre.selectedIndex=-1;syncCameraUI();info();
  return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true,physicsModel:selectedPhysicsModel};
@@ -197,7 +197,7 @@ function step(){
   driftWithCollisions=function(dt){
    window.GravityCollisionModels.elasticSpheres.drift({
     bodies:bodies,massRadiusScale:collision.massRadiusScale,
-    restitution:+$("restitution").value,timeStep:dt,arena:billiardsArena
+    restitution:+$("restitution").value,timeStep:dt,arena:billiardsStudioActive?billiardsArena:null
    });
   };
  }
@@ -228,7 +228,7 @@ function createBilliardsArena(){
  };
 }
 function resolveBilliardsArena(){
- if(!billiardsArena)return null;
+ if(!billiardsStudioActive||!billiardsArena)return null;
  var collision=activePresetSettings().collision||{};
  var elastic=window.GravityCollisionModels.elasticSpheres;
  if(!elastic||typeof elastic.resolveArena!=="function")return null;
@@ -545,7 +545,7 @@ function drawMobileLabels(list,discs){
 }
 
 function drawBilliardsArena(){
- if(!billiardsArena||!billiardsBoxVisible||W<4||H<4)return;
+ if(!billiardsStudioActive||!billiardsArena||!billiardsBoxVisible||W<4||H<4)return;
  var center=billiardsArena.center,axes=billiardsArena.axes,half=billiardsArena.halfSize;
  var corners=[];
  for(var i=0;i<8;i++){
@@ -896,6 +896,12 @@ window.GravitySimulator={
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
+  setBilliardsStudioActive:function(active){
+   billiardsStudioActive=active===true;
+   if(billiardsStudioActive){billiardsArena=createBilliardsArena();billiardsBoxVisible=true;}
+   else{billiardsArena=null;}
+   info();return copyBilliardsArena(billiardsArena);
+  },
   setBilliardsArena:function(visible){
    if(!billiardsArena)billiardsArena=createBilliardsArena();
    billiardsBoxVisible=visible!==false;
