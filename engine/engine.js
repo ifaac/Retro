@@ -553,33 +553,32 @@ function drawMobileLabels(list,discs){
 }
 
 function drawBilliardsArena(){
- if(!billiardsArena)return;
- var center=billiardsArena.center,axes=billiardsArena.axes,half=billiardsArena.halfSize,corners=[];
- for(var i=0;i<8;i++){
-  var sx=(i&1)?1:-1,sy=(i&2)?1:-1,sz=(i&4)?1:-1;
-  var x=center[0]+axes[0][0]*half[0]*sx+axes[1][0]*half[1]*sy+axes[2][0]*half[2]*sz;
-  var y=center[1]+axes[0][1]*half[0]*sx+axes[1][1]*half[1]*sy+axes[2][1]*half[2]*sz;
-  var z=center[2]+axes[0][2]*half[0]*sx+axes[1][2]*half[1]*sy+axes[2][2]*half[2]*sz;
-  corners.push(project3(x,y,z));
- }
- var edges=[[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]];
- ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
- ctx.strokeStyle="rgba(83,226,255,.86)";ctx.lineWidth=2;ctx.shadowColor="rgba(65,218,255,.9)";ctx.shadowBlur=15;
- edges.forEach(function(edge){
-  var a=corners[edge[0]],b=corners[edge[1]];
-  if(!a||!b)return;
-  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
- });
- ctx.shadowBlur=0;ctx.strokeStyle="rgba(218,249,255,.52)";ctx.lineWidth=.8;
- edges.forEach(function(edge){
-  var a=corners[edge[0]],b=corners[edge[1]];
-  if(!a||!b)return;
-  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
- });
- ctx.fillStyle="rgba(151,244,255,.95)";ctx.shadowColor="rgba(65,218,255,.9)";ctx.shadowBlur=12;
- corners.forEach(function(point){
-  if(!point)return;
-  ctx.beginPath();ctx.arc(point.x,point.y,2.1,0,Math.PI*2);ctx.fill();
+ if(!billiardsArena||W<4||H<4)return;
+ /* The cushions are a flat screen-space rail; the six 3D collision faces
+    remain in billiardsArena, including the two invisible depth walls. */
+ var rail=Math.max(12,Math.min(20,Math.round(Math.min(W,H)*.02)));
+ ctx.save();ctx.globalAlpha=.98;
+ ctx.fillStyle="#071b18";
+ ctx.fillRect(0,0,W,rail);ctx.fillRect(0,H-rail,W,rail);
+ ctx.fillRect(0,rail,rail,H-2*rail);ctx.fillRect(W-rail,rail,rail,H-2*rail);
+ ctx.fillStyle="#15583f";
+ ctx.fillRect(3,3,W-6,rail-6);ctx.fillRect(3,H-rail+3,W-6,rail-6);
+ ctx.fillRect(3,rail,rail-6,H-2*rail);ctx.fillRect(W-rail+3,rail,rail-6,H-2*rail);
+ /* A thin inner cushion lip: intentionally flat, with no raised wall height. */
+ ctx.beginPath();
+ ctx.moveTo(rail,rail);ctx.lineTo(W-rail,rail);
+ ctx.lineTo(W-rail,H-rail);ctx.lineTo(rail,H-rail);ctx.closePath();
+ ctx.strokeStyle="rgba(142,255,193,.95)";ctx.lineWidth=1.5;ctx.stroke();
+ /* Small traditional cushion sights, also kept flat in screen space. */
+ ctx.fillStyle="rgba(222,239,190,.9)";
+ var marks=[.2,.4,.6,.8],cx,cy;
+ marks.forEach(function(f){
+  cx=rail+(W-2*rail)*f;cy=rail*.5;
+  ctx.beginPath();ctx.moveTo(cx,cy-2.2);ctx.lineTo(cx+2.2,cy);
+  ctx.lineTo(cx,cy+2.2);ctx.lineTo(cx-2.2,cy);ctx.closePath();ctx.fill();
+  cy=H-rail*.5;
+  ctx.beginPath();ctx.moveTo(cx,cy-2.2);ctx.lineTo(cx+2.2,cy);
+  ctx.lineTo(cx,cy+2.2);ctx.lineTo(cx-2.2,cy);ctx.closePath();ctx.fill();
  });
  ctx.restore();
 }
@@ -655,7 +654,7 @@ function drawForegroundTrails(drawOrder){
 }
 function draw(){
 updateExtent();
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();drawBilliardsArena();
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
 /* Reuse exactly the same projected body ordering for the depth test and body painting. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
@@ -690,6 +689,7 @@ presetPrimaryNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px s
 if(sel&&!isPresetPrimaryLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
+drawBilliardsArena();
 }
 
 function escapeHtml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}

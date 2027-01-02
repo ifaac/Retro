@@ -27,13 +27,13 @@ const EXPECTED_PRESETS = [
     const nativeFill = CanvasRenderingContext2D.prototype.fill;
     const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
     window.__gravityTrailStrokeStyles = [];
-    window.__gravityArenaStrokeCount = 0;
+    window.__gravityCushionStrokeCount = 0;
     CanvasRenderingContext2D.prototype.stroke = function (...args) {
       if (this.canvas && this.canvas.id === "c") {
         const style = String(this.strokeStyle);
         const styles = window.__gravityTrailStrokeStyles;
         if (styles.length < 16384) styles.push(style);
-        if (style.includes("83, 226, 255")) window.__gravityArenaStrokeCount++;
+        if (style.includes("142, 255, 193")) window.__gravityCushionStrokeCount++;
       }
       return nativeStroke.apply(this, args);
     };
@@ -183,10 +183,20 @@ const EXPECTED_PRESETS = [
       "Opening Universe Studio must create a valid 3D billiards table.");
     assert.equal(studioArena.enabled, true,
       "The Studio billiards-table control must be enabled automatically when Studio opens.");
-    assert(studioArena.label.includes("Show the billiards table"),
-      "The Studio table control must clearly describe its visible on/off state.");
+    assert(studioArena.label.includes("Show the screen-edge cushions"),
+      "The Studio control must clearly describe the screen-edge cushions.");
+    assert(moveGuideText.includes("no raised cage or drawn height") &&
+      moveGuideText.includes("two invisible depth walls"),
+      "Universe Studio must explain that the visible rails are flat while collisions stay fully 3D.");
     await page.locator("#myPresetsClose").click();
-    await page.waitForFunction(() => window.__gravityArenaStrokeCount >= 12, null, { timeout: 8000 });
+    await page.waitForFunction(() => window.__gravityCushionStrokeCount >= 8, null, { timeout: 8000 });
+    const cushionCountBeforeCameraTurn = await page.evaluate(() => window.__gravityCushionStrokeCount);
+    await page.locator("#camYaw").evaluate(el => {
+      el.value = String(Number(el.value) + 35);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitForFunction(before => window.__gravityCushionStrokeCount > before,
+      cushionCountBeforeCameraTurn, { timeout: 8000 });
 
     const startup = await page.evaluate(() => ({
       canvas: {
