@@ -1,4 +1,4 @@
-# Gravity Simulator 3D — JavaScript Retro Build
+# Play Billiards With Planets — JavaScript Gravity Playground
 
 This repository preserves the last verified JavaScript-runtime snapshot from the production simulator before the later production switch to implicit EIH KDK and the subsequent 64-substep KDK configuration.
 
@@ -15,7 +15,7 @@ This repository preserves the last verified JavaScript-runtime snapshot from the
 - EIH 1PN uses the JavaScript fourth-order Runge–Kutta (RK4) integrator.
 - This snapshot has no WebAssembly physics Worker and no selectable 64-substep KDK mode.
 
-The C++/WebAssembly prototype that existed separately in the source repository at that time is deliberately not included here. This Retro repository is intended to keep the runnable JavaScript simulator distinct from the later Wasm/KDK work.
+The C++/WebAssembly prototype that existed separately in the source repository at that time is deliberately not included here. This repository is intended to keep the runnable JavaScript playground distinct from the later Wasm/KDK work.
 
 ## Run locally
 
