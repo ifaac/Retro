@@ -205,6 +205,8 @@ function step(){
  }
  integrator.advance({
   bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,
+  adaptiveTimeStep:q.adaptiveTimeStep===true,adaptiveEta:q.adaptiveEta,
+  maxAdaptiveSubsteps:q.maxAdaptiveSubsteps,
   computeAccelerations:accel,accelerationIsValid:function(){return accOK},
   collide:collide,driftWithCollisions:driftWithCollisions,resolveArena:resolveBilliardsArena
  });
