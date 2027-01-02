@@ -197,7 +197,7 @@ const EXPECTED_PRESETS = [
     assert(studioArena.label.includes("Show transparent 3D box"),
       "The Studio control must clearly describe the transparent 3D box.");
     assert(moveGuideText.includes("depth equals the screen height") &&
-      moveGuideText.includes("rotate, pan and zoom") &&
+      moveGuideText.includes("rotate, pan or zoom") &&
       moveGuideText.includes("only while Studio is open"),
       "Studio must explain its viewport-sized box and Studio-only wall lifetime.");
     await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
