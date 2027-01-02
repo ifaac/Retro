@@ -174,6 +174,8 @@ const EXPECTED_PRESETS = [
     await page.locator("#myPresetsToggle").click();
     const moveGuide = page.locator("#myPresetsPanel");
     await moveGuide.waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await moveGuide.evaluate(panel => panel.matches(":modal")), false,
+      "Universe Studio must preserve its centred layout without blocking canvas input.");
     const moveGuideText = await moveGuide.textContent();
     assert(moveGuideText.includes("Move selected body by dragging"),
       "Universe Studio guide is missing the selected-body drag option.");
@@ -199,6 +201,19 @@ const EXPECTED_PRESETS = [
       moveGuideText.includes("only while Studio is open"),
       "Studio must explain its viewport-sized box and Studio-only wall lifetime.");
     await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
+
+    // The centred Studio panel leaves the outer canvas available for normal camera rotation.
+    const orbitPoint = await page.evaluate(() => {
+      const canvas = document.querySelector("#c").getBoundingClientRect();
+      return { x:Math.max(canvas.left+35,90), y:canvas.top+canvas.height*0.55 };
+    });
+    const yawBeforeStudioDrag = await page.locator("#yawVal").textContent();
+    await page.mouse.move(orbitPoint.x,orbitPoint.y);
+    await page.mouse.down();
+    await page.mouse.move(orbitPoint.x+55,orbitPoint.y,{steps:5});
+    await page.mouse.up();
+    await page.waitForFunction(before => document.querySelector("#yawVal").textContent !== before,
+      yawBeforeStudioDrag,{timeout:3000});
 
     // Selecting another preset inside Studio must keep Studio open and rebuild the box.
     const alternateStudioPreset = await page.locator("#presetGuideBase").evaluate((select,current) =>
