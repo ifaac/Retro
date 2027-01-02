@@ -2,27 +2,43 @@
 "use strict";
 var integrators=root.GravityIntegrators||(root.GravityIntegrators=Object.create(null));
 
+function pairLimitedStep(a,b,limit,eta,proximity,radiusScale){
+ var dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+ var distance=Math.hypot(dx,dy,dz);
+ if(!(distance>0))return limit;
+ var radiusA=a.solidRadius!=null?a.solidRadius:radiusScale*Math.cbrt(Math.max(0,a.m));
+ var radiusB=b.solidRadius!=null?b.solidRadius:radiusScale*Math.cbrt(Math.max(0,b.m));
+ var contactRadius=radiusA+radiusB;
+ if(!(contactRadius>0)||distance>contactRadius*proximity)return limit;
+ /* Relative acceleration captures the local pair dynamical timescale:
+    omega^2 ~= |a_b-a_a| / r, so dt*omega stays below eta. */
+ var ax=b.ax-a.ax,ay=b.ay-a.ay,az=b.az-a.az;
+ var relativeAcceleration=Math.hypot(ax,ay,az);
+ if(!(relativeAcceleration>0)||!Number.isFinite(relativeAcceleration))return limit;
+ return Math.min(limit,eta*Math.sqrt(distance/relativeAcceleration));
+}
 function stabilityLimitedStep(bodies,maximum,eta,proximity,radiusScale,starOnly){
- var limit=maximum;
- for(var i=0;i<bodies.length;i++){
-  var a=bodies[i];
-  for(var j=i+1;j<bodies.length;j++){
-   var b=bodies[j];
-   if(starOnly!==false&&a.star!==true&&b.star!==true)continue;
-   var dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
-   var distance=Math.hypot(dx,dy,dz);
-   if(!(distance>0))continue;
-   var radiusA=a.solidRadius!=null?a.solidRadius:radiusScale*Math.cbrt(Math.max(0,a.m));
-   var radiusB=b.solidRadius!=null?b.solidRadius:radiusScale*Math.cbrt(Math.max(0,b.m));
-   var contactRadius=radiusA+radiusB;
-   if(!(contactRadius>0)||distance>contactRadius*proximity)continue;
-   /* Relative acceleration captures the local pair dynamical timescale:
-      omega^2 ~= |a_b-a_a| / r, so dt*omega stays below eta. */
-   var ax=b.ax-a.ax,ay=b.ay-a.ay,az=b.az-a.az;
-   var relativeAcceleration=Math.hypot(ax,ay,az);
-   if(!(relativeAcceleration>0)||!Number.isFinite(relativeAcceleration))continue;
-   var localStep=eta*Math.sqrt(distance/relativeAcceleration);
-   if(localStep<limit)limit=localStep;
+ var limit=maximum,n=bodies.length,i,j,a,b;
+ if(starOnly!==false){
+  /* The Solar System has one star: inspect its encounters in O(N), not O(N²).
+     Other pairs do not trigger this star-impact safety refinement. */
+  for(i=0;i<n;i++){
+   a=bodies[i];
+   if(a.star!==true)continue;
+   for(j=0;j<n;j++){
+    if(i===j)continue;
+    b=bodies[j];
+    if(b.star===true&&j<i)continue;
+    limit=pairLimitedStep(a,b,limit,eta,proximity,radiusScale);
+   }
+  }
+  return limit;
+ }
+ for(i=0;i<n;i++){
+  a=bodies[i];
+  for(j=i+1;j<n;j++){
+   b=bodies[j];
+   limit=pairLimitedStep(a,b,limit,eta,proximity,radiusScale);
   }
  }
  return limit;
