@@ -113,7 +113,7 @@ async function runTests(){
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset from a paused simulation starts playback.");
     var baseDefinition=w.GravitySimulatorPresets[builtInName];
     var original=sim.snapshot();
-    check(original.billiardsArena===null,"Built-in presets start with no billiards table.");
+    check(!!original.billiardsArena&&original.billiardsBoxVisible===true&&original.billiardsArena.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Every built-in preset starts with a visible screen-sized 3D box.");
     check(original.baseId===baseDefinition.id,"Snapshot identifies the built-in Solar System as its base.");
     check(original.bodies.length===64,"Started from the full 64-body Solar System configuration.");
 
@@ -131,7 +131,10 @@ async function runTests(){
     var arenaToggle=panel.querySelector("#myPresetArenaEnabled");
     check(!!arenaToggle&&!!panel.querySelector("#myPresetArenaFit"),"Universe Studio contains its own optional billiards-table controls.");
     var arenaSnapshot=sim.snapshot().billiardsArena;
-    check(arenaToggle.checked&&!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Opening Universe Studio automatically enables a finite 3D billiards table.");
+    check(arenaToggle.checked&&!!arenaSnapshot&&arenaSnapshot.axes.length===3&&arenaSnapshot.halfSize.every(function(n){return Number.isFinite(n)&&n>0;}),"Opening Universe Studio reflects the automatically created 3D box.");
+    arenaToggle.checked=false;arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
+    check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===false,"Hiding the box drawing leaves its physical wall volume active.");
+    arenaToggle.checked=true;arenaToggle.dispatchEvent(new w.Event("change",{bubbles:true}));
     nameInput.value=builtInName;save.click();
     check(panel.querySelector("#presetGuideStatus").textContent==="That name belongs to a built-in preset.","The UI prevents overwriting a built-in preset.");
 
@@ -215,7 +218,7 @@ async function runTests(){
     baseChoice.value=otherBuiltIn;
     baseChoice.dispatchEvent(new w.Event("change",{bubbles:true}));
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
-    check(sim.snapshot().billiardsArena===null,"Loading a built-in preset keeps the Studio table off.");
+    check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===true,"Loading any built-in preset creates and shows its 3D box automatically.");
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
     check(!guideDialog.open,"Selecting a complete preset closes Universe Studio after loading it.");
 
@@ -297,7 +300,7 @@ async function runTests(){
     guideDialog.querySelector("#presetGuideStartEmpty").click();
     var emptySnapshot=sim.snapshot();
     check(emptySnapshot.emptySpace===true&&emptySnapshot.bodies.length===0,"Start with empty space clears the bodies while retaining a valid base preset.");
-    check(emptySnapshot.billiardsArena===null,"Starting empty space clears any previous table.");
+    check(!!emptySnapshot.billiardsArena&&emptySnapshot.billiardsBoxVisible===true,"Starting empty space also creates and shows the 3D box automatically.");
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
     d.getElementById("reset").click();
     check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");

@@ -2,7 +2,7 @@
 var cv=document.getElementById("c"),ctx=cv.getContext("2d");
 var $=function(i){return document.getElementById(i)};
 var BODY_HUE_STEP=137.50776405003785;
-var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null;
+var bodies=[],t=0,sel=null,running=true,accOK=false,uid=0,colorIndex=0,nextBodyHue=42,nextBodySaturation=90,nextBodyLightness=66,currentPreset=null,selectedPhysicsModel=null,selectedZonalHarmonics=false,billiardsArena=null,billiardsBoxVisible=true;
 var presets=window.GravitySimulatorPresets;
 function activePresetDefinition(){return presets[currentPreset]||loadedDefinition}
 var loadedDefinition=null,isEmptySpace=false;/* still valid if the running preset is deleted */
@@ -130,7 +130,7 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
  if(model.integrator&&!window.GravityIntegrators[model.integrator])throw new Error("Unavailable physics-model integrator: "+model.integrator);
  selectedPhysicsModel=chosenModel;
  selectedZonalHarmonics=zonalHarmonicsOverride==null?(physics.zonalHarmonics===true):zonalHarmonicsOverride===true;
- currentPreset=k;loadedDefinition=d;isEmptySpace=false;colorIndex=0;billiardsArena=d.userPreset?copyBilliardsArena(settings.billiardsArena):null;
+ currentPreset=k;loadedDefinition=d;isEmptySpace=false;colorIndex=0;billiardsArena=null;billiardsBoxVisible=true;
  syncPhysicsModelUI();
  syncPresetSelection(k);
  bodies=d.createBodies({mk:mk,G:physics.G,physics:physics,units:settings.units||{},orbit:function(c,n,m,r,a,h){return createPresetOrbit(c,n,m,r,a,h,physics)}});
@@ -139,7 +139,7 @@ function load(k,physicsModelOverride,zonalHarmonicsOverride){
   running=true;$("play").textContent="Pause";
  followOffset={x:0,y:0,z:0};view.cx=0;view.cy=0;view.cz=0;backgroundPanX=0;backgroundPanY=0;
  camera.yaw=-25;camera.pitch=60;camera.roll=0;
- window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();clearForm();info();
+ window.GravityTrails.reset();recordTrailSamples();syncCameraUI();fit();billiardsArena=createBilliardsArena();clearForm();info();
 }
 function startEmpty(baseName){
  var name=baseName||currentPreset||(loadedDefinition&&loadedDefinition.name);
@@ -153,12 +153,13 @@ function startEmpty(baseName){
  if(chosenDefinitionModel.integrator&&!window.GravityIntegrators[chosenDefinitionModel.integrator])throw new Error("Unavailable physics-model integrator: "+chosenDefinitionModel.integrator);
  selectedPhysicsModel=chosenModel;
  selectedZonalHarmonics=(name===currentPreset?activePhysicsSettings().zonalHarmonics:physics.zonalHarmonics)===true;
- currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;billiardsArena=null;
+ currentPreset=d.name||name;loadedDefinition=d;isEmptySpace=true;colorIndex=0;billiardsArena=null;billiardsBoxVisible=true;
  syncPhysicsModelUI();
  window.GravityTrails.reset();bodies=[];resetAddedBodyPalette();t=0;sel=null;followed=null;accOK=false;running=false;$("play").textContent="Play";
  $("follow").value="none";followOffset={x:0,y:0,z:0};
  view.cx=0;view.cy=0;view.cz=0;view.s=1;panReferenceScale=1;
  backgroundPanX=0;backgroundPanY=0;camera.yaw=-25;camera.pitch=60;camera.roll=0;
+billiardsArena=createBilliardsArena();
 cv.classList.remove("place","grabbing");clearForm();
  pre.selectedIndex=-1;syncCameraUI();info();
  return {baseId:d.baseId||d.id,bodies:bodies,emptySpace:true,physicsModel:selectedPhysicsModel};
@@ -216,24 +217,15 @@ function copyBilliardsArena(value){
  if(!value)return null;
  return {center:value.center.slice(),axes:value.axes.map(function(axis){return axis.slice()}),halfSize:value.halfSize.slice()};
 }
+/* A screen-sized 3D parallelepiped, fixed in world space after creation.
+   Its width and height equal the initial viewport; depth equals viewport height. */
 function createBilliardsArena(){
- var cameraBasis=basis(),center=[view.cx,view.cy,view.cz];
- var halfSize=[
-  Math.max(60,W/(2*Math.max(view.s,0.000001))*.88),
-  Math.max(60,H/(2*Math.max(view.s,0.000001))*.88),
-  Math.max(60,Math.min(W,H)/(2*Math.max(view.s,0.000001))*.72)
- ];
- var collision=activePresetSettings().collision||{};
- var radiusScale=Number.isFinite(+collision.massRadiusScale)?+collision.massRadiusScale:0;
- var margin=Math.max(16,Math.min(halfSize[0],halfSize[1])*.055);
- bodies.forEach(function(body){
-  var radius=body.solidRadius!=null?body.solidRadius:radiusScale*Math.cbrt(body.m);
-  [cameraBasis.right,cameraBasis.up,cameraBasis.n].forEach(function(axis,index){
-   var distance=(body.x-center[0])*axis[0]+(body.y-center[1])*axis[1]+(body.z-center[2])*axis[2];
-   halfSize[index]=Math.max(halfSize[index],Math.abs(distance)+Math.max(0,radius)+margin);
-  });
- });
- return {center:center,axes:[cameraBasis.right.slice(),cameraBasis.up.slice(),cameraBasis.n.slice()],halfSize:halfSize};
+ var cameraBasis=basis(),scale=Math.max(view.s,0.000001);
+ return {
+  center:[view.cx,view.cy,view.cz],
+  axes:[cameraBasis.right.slice(),cameraBasis.up.slice(),cameraBasis.n.slice()],
+  halfSize:[W/(2*scale),H/(2*scale),H/(2*scale)]
+ };
 }
 function resolveBilliardsArena(){
  if(!billiardsArena)return null;
@@ -553,32 +545,44 @@ function drawMobileLabels(list,discs){
 }
 
 function drawBilliardsArena(){
- if(!billiardsArena||W<4||H<4)return;
- /* The cushions are a flat screen-space rail; the six 3D collision faces
-    remain in billiardsArena, including the two invisible depth walls. */
- var rail=Math.max(12,Math.min(20,Math.round(Math.min(W,H)*.02)));
- ctx.save();ctx.globalAlpha=.98;
- ctx.fillStyle="#071b18";
- ctx.fillRect(0,0,W,rail);ctx.fillRect(0,H-rail,W,rail);
- ctx.fillRect(0,rail,rail,H-2*rail);ctx.fillRect(W-rail,rail,rail,H-2*rail);
- ctx.fillStyle="#15583f";
- ctx.fillRect(3,3,W-6,rail-6);ctx.fillRect(3,H-rail+3,W-6,rail-6);
- ctx.fillRect(3,rail,rail-6,H-2*rail);ctx.fillRect(W-rail+3,rail,rail-6,H-2*rail);
- /* A thin inner cushion lip: intentionally flat, with no raised wall height. */
- ctx.beginPath();
- ctx.moveTo(rail,rail);ctx.lineTo(W-rail,rail);
- ctx.lineTo(W-rail,H-rail);ctx.lineTo(rail,H-rail);ctx.closePath();
- ctx.strokeStyle="rgba(142,255,193,.95)";ctx.lineWidth=1.5;ctx.stroke();
- /* Small traditional cushion sights, also kept flat in screen space. */
- ctx.fillStyle="rgba(222,239,190,.9)";
- var marks=[.2,.4,.6,.8],cx,cy;
- marks.forEach(function(f){
-  cx=rail+(W-2*rail)*f;cy=rail*.5;
-  ctx.beginPath();ctx.moveTo(cx,cy-2.2);ctx.lineTo(cx+2.2,cy);
-  ctx.lineTo(cx,cy+2.2);ctx.lineTo(cx-2.2,cy);ctx.closePath();ctx.fill();
-  cy=H-rail*.5;
-  ctx.beginPath();ctx.moveTo(cx,cy-2.2);ctx.lineTo(cx+2.2,cy);
-  ctx.lineTo(cx,cy+2.2);ctx.lineTo(cx-2.2,cy);ctx.closePath();ctx.fill();
+ if(!billiardsArena||!billiardsBoxVisible||W<4||H<4)return;
+ var center=billiardsArena.center,axes=billiardsArena.axes,half=billiardsArena.halfSize;
+ var corners=[];
+ for(var i=0;i<8;i++){
+  var sx=(i&1)?1:-1,sy=(i&2)?1:-1,sz=(i&4)?1:-1;
+  var x=center[0]+axes[0][0]*half[0]*sx+axes[1][0]*half[1]*sy+axes[2][0]*half[2]*sz;
+  var y=center[1]+axes[0][1]*half[0]*sx+axes[1][1]*half[1]*sy+axes[2][1]*half[2]*sz;
+  var z=center[2]+axes[0][2]*half[0]*sx+axes[1][2]*half[1]*sy+axes[2][2]*half[2]*sz;
+  corners.push(project3(x,y,z));
+ }
+ if(corners.some(function(p){return !p||!Number.isFinite(p.x)||!Number.isFinite(p.y)}))return;
+ /* Six lightly tinted glass faces expose the full box as the camera moves. */
+ var faces=[[0,1,3,2],[4,6,7,5],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]];
+ var orderedFaces=faces.map(function(face,index){
+  return{face:face,index:index,depth:face.reduce(function(sum,id){return sum+corners[id].depth},0)/face.length};
+ }).sort(function(a,b){return b.depth-a.depth});
+ var edges=[[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]];
+ ctx.save();ctx.lineJoin="round";ctx.lineCap="round";
+ orderedFaces.forEach(function(entry){
+  ctx.beginPath();
+  entry.face.forEach(function(id,index){
+   var point=corners[id];
+   if(index===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y);
+  });
+  ctx.closePath();
+  ctx.fillStyle=entry.index%2===0?"rgba(91,157,255,.065)":"rgba(132,190,255,.045)";
+  ctx.fill();
+ });
+ ctx.strokeStyle="rgba(130,190,255,.72)";ctx.lineWidth=1.35;
+ ctx.shadowColor="rgba(100,174,255,.32)";ctx.shadowBlur=7;
+ edges.forEach(function(edge){
+  var a=corners[edge[0]],b=corners[edge[1]];
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+ });
+ ctx.shadowBlur=0;ctx.strokeStyle="rgba(206,229,255,.4)";ctx.lineWidth=.6;
+ edges.forEach(function(edge){
+  var a=corners[edge[0]],b=corners[edge[1]];
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
  });
  ctx.restore();
 }
@@ -654,7 +658,7 @@ function drawForegroundTrails(drawOrder){
 }
 function draw(){
 updateExtent();
-ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(spaceCanvas,0,0,W,H);drawNebulae();drawStarfield();drawBilliardsArena();
 /* Reuse exactly the same projected body ordering for the depth test and body painting. */
 var drawOrder=bodies.map(function(b){return{body:b,projection:w2s(b.x,b.y,b.z)}})
   .sort(function(a,b){return b.projection[3]-a.projection[3]});
@@ -689,7 +693,6 @@ presetPrimaryNameLabels.forEach(function(l){ctx.fillStyle=C.ink;ctx.font="12px s
 if(sel&&!isPresetPrimaryLabelBody(sel)){var p=w2s(sel.x,sel.y,sel.z);if(p[3]>0){if(mobLayout){mobLabels.push({b:sel,text:sel.name||"Body",px:p[0],py:p[1],r:Math.max(drawnRadius(sel)*p[2],1.8),name:true})}else{ctx.fillStyle=C.ink;ctx.font="12px system-ui,sans-serif";ctx.fillText(sel.name||"Body",p[0]+Math.max(drawnRadius(sel)*p[2],1.8)+9,p[1]-8)}}}
 if(mobLayout)drawMobileLabels(mobLabels,mobDiscs);
 if(drag&&drag.mode==="place"){var q=drag.cur;ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(drag.sx,drag.sy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(drag.sx,drag.sy,4,0,6.2832);ctx.fill()}
-drawBilliardsArena();
 }
 
 function escapeHtml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
@@ -889,16 +892,17 @@ function refreshPresets(selected){
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
-  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,billiardsArena:copyBilliardsArena(billiardsArena),elapsedSimulationTime:t,bodies:bodies}},
+  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,billiardsArena:copyBilliardsArena(billiardsArena),billiardsBoxVisible:billiardsBoxVisible,elapsedSimulationTime:t,bodies:bodies}},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
-  setBilliardsArena:function(enabled){
-   billiardsArena=enabled?(billiardsArena||createBilliardsArena()):null;
-   resolveBilliardsArena();info();return copyBilliardsArena(billiardsArena);
+  setBilliardsArena:function(visible){
+   if(!billiardsArena)billiardsArena=createBilliardsArena();
+   billiardsBoxVisible=visible!==false;
+   info();return copyBilliardsArena(billiardsArena);
   },
   fitBilliardsArena:function(){
-   billiardsArena=createBilliardsArena();resolveBilliardsArena();info();return copyBilliardsArena(billiardsArena);
+   billiardsArena=createBilliardsArena();billiardsBoxVisible=true;resolveBilliardsArena();info();return copyBilliardsArena(billiardsArena);
   },
   currentPresetName:function(){return currentPreset||(loadedDefinition&&loadedDefinition.name)||""}
 };

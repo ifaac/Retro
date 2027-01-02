@@ -61,8 +61,8 @@ panel.innerHTML=[
 '<section class="us-card empty"><span class="us-tag">01 · Load a universe</span><h3>Choose a complete system</h3><p>Select a preset to load its complete universe, including all its bodies. To create a blank system using that preset’s physics and units, press Start with empty space.</p><label for="presetGuideBase">Choose a preset · loads immediately</label><select id="presetGuideBase" aria-label="Preset to load"></select><button type="button" class="us-action full" id="presetGuideStartEmpty">＋ Start with empty space instead</button></section>',
 '<section class="us-card"><span class="us-tag">02 · Continue building</span><h3>Open a saved universe</h3><p>Return to one of your own saved body arrangements. You can edit it and save another version without changing the built-in presets.</p><label for="presetGuideSaved">Your saved universes</label><select id="presetGuideSaved" aria-label="Saved user presets"></select><button type="button" class="us-action secondary full" id="presetGuideLoadSaved">↗ Open selected universe</button></section>',
 '</div>',
-'<h3 class="us-section-title">Cosmic billiards table</h3>',
-'<section class="us-arena-box"><p>The table switches on automatically when you open Universe Studio. Flat cushions frame the four edges of the simulation screen—no raised cage or drawn height. The collision volume stays fully 3D: two invisible depth walls also bound motion toward and away from the camera.</p><label class="us-arena-toggle" for="myPresetArenaEnabled"><input type="checkbox" id="myPresetArenaEnabled"> Show the screen-edge cushions</label><button type="button" class="us-action secondary us-arena-fit" id="myPresetArenaFit">Fit 3D cushion volume to current view</button></section>',
+'<h3 class="us-section-title">3D simulation box</h3>',
+'<section class="us-arena-box"><p>Every preset and empty universe starts inside a fixed 3D box. At creation, its width and height match the simulation screen and its depth equals the screen height. The box is gently tinted transparent blue; rotate, pan and zoom to inspect its volume. Hiding the drawing does not turn off the physical walls.</p><label class="us-arena-toggle" for="myPresetArenaEnabled"><input type="checkbox" id="myPresetArenaEnabled"> Show transparent 3D box</label><button type="button" class="us-action secondary us-arena-fit" id="myPresetArenaFit">Rebuild box around current view</button></section>',
 '<h3 class="us-section-title">How to build your system</h3>',
 '<div class="us-how-grid">',
 '<div class="us-how"><b>Enter exact values.</b> In the Bodies section, fill in <b>Mass (m)</b>, position <b>x, y, z</b>, and velocity <b>vx, vy, vz</b>. Press <b>Add body</b> to create a body with those values.</div>',
@@ -124,9 +124,9 @@ if(!names.length){option(savedSelect,"","No saved universes yet");savedSelect.di
 else{names.forEach(function(n){option(savedSelect,n,n)});savedSelect.disabled=false;loadSavedButton.disabled=false}
 }
 function close(){if(typeof panel.close==="function"&&panel.open)panel.close();else panel.removeAttribute("open");toggle.setAttribute("aria-expanded","false")}
-function syncArenaControls(){if(arenaToggle)arenaToggle.checked=!!sim.snapshot().billiardsArena}
-arenaToggle.onchange=function(){try{sim.setBilliardsArena(arenaToggle.checked);message.textContent=arenaToggle.checked?"The 3D billiards table is on. Planet impacts use the restitution setting.":"The table is off; space is open again."}catch(error){syncArenaControls();message.textContent=error.message||"Could not change the billiards table."}};
-arenaFit.onclick=function(){try{sim.fitBilliardsArena();syncArenaControls();message.textContent="The table has been fitted around the current view."}catch(error){message.textContent=error.message||"Could not fit the billiards table."}};
+function syncArenaControls(){if(arenaToggle)arenaToggle.checked=sim.snapshot().billiardsBoxVisible!==false}
+arenaToggle.onchange=function(){try{sim.setBilliardsArena(arenaToggle.checked);message.textContent=arenaToggle.checked?"The transparent 3D box is visible. Its physical walls remain active.":"The box drawing is hidden; physical wall rebounds remain active."}catch(error){syncArenaControls();message.textContent=error.message||"Could not change box visibility."}};
+arenaFit.onclick=function(){try{sim.fitBilliardsArena();syncArenaControls();message.textContent="The 3D box has been rebuilt to the current screen and camera view."}catch(error){message.textContent=error.message||"Could not rebuild the 3D box."}};
 function renderSavedList(){
 list.textContent="";
 var names=store.names();
@@ -139,7 +139,7 @@ var remove=make("button",row,{type:"button",className:"us-action danger",textCon
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();try{if(!sim.snapshot().billiardsArena)sim.setBilliardsArena(true)}catch(error){message.textContent=error.message||"Could not enable the billiards table."}syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){renderChoices();renderSavedList();syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});

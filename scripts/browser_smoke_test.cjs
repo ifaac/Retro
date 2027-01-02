@@ -27,13 +27,13 @@ const EXPECTED_PRESETS = [
     const nativeFill = CanvasRenderingContext2D.prototype.fill;
     const nativeStroke = CanvasRenderingContext2D.prototype.stroke;
     window.__gravityTrailStrokeStyles = [];
-    window.__gravityCushionStrokeCount = 0;
+    window.__gravityBoxEdgeStrokeCount = 0;
     CanvasRenderingContext2D.prototype.stroke = function (...args) {
       if (this.canvas && this.canvas.id === "c") {
         const style = String(this.strokeStyle);
         const styles = window.__gravityTrailStrokeStyles;
         if (styles.length < 16384) styles.push(style);
-        if (style.includes("142, 255, 193")) window.__gravityCushionStrokeCount++;
+        if (style.includes("130, 190, 255")) window.__gravityBoxEdgeStrokeCount++;
       }
       return nativeStroke.apply(this, args);
     };
@@ -161,8 +161,17 @@ const EXPECTED_PRESETS = [
     );
 
 
-    // Verify that the in-app Universe Studio guide really serves the selected-body
-    // dragging instructions, not merely that the simulator canvas starts.
+    // The box is created with each preset; Studio only controls its drawing.
+    const boxAtStartup = await page.evaluate(() => {
+      const snapshot = window.GravitySimulator.snapshot();
+      return { arena:snapshot.billiardsArena, visible:snapshot.billiardsBoxVisible };
+    });
+    assert(boxAtStartup.arena && boxAtStartup.arena.axes.length === 3 &&
+      boxAtStartup.arena.halfSize.every(value => Number.isFinite(value) && value > 0),
+      "A valid 3D parallelepiped must be created automatically at preset load.");
+    assert.equal(boxAtStartup.visible, true, "The 3D box must be visible by default.");
+    await page.waitForFunction(() => window.__gravityBoxEdgeStrokeCount >= 12, null, { timeout: 8000 });
+
     await page.locator("#myPresetsToggle").click();
     const moveGuide = page.locator("#myPresetsPanel");
     await moveGuide.waitFor({ state: "visible", timeout: 10000 });
@@ -175,28 +184,37 @@ const EXPECTED_PRESETS = [
       "Universe Studio guide does not explain which body properties are preserved.");
     const studioArena = await page.evaluate(() => ({
       arena: window.GravitySimulator.snapshot().billiardsArena,
+      visible: window.GravitySimulator.snapshot().billiardsBoxVisible,
       enabled: document.querySelector("#myPresetArenaEnabled").checked,
       label: document.querySelector(".us-arena-toggle").textContent
     }));
     assert(studioArena.arena && studioArena.arena.axes.length === 3 &&
       studioArena.arena.halfSize.every(value => Number.isFinite(value) && value > 0),
-      "Opening Universe Studio must create a valid 3D billiards table.");
-    assert.equal(studioArena.enabled, true,
-      "The Studio billiards-table control must be enabled automatically when Studio opens.");
-    assert(studioArena.label.includes("Show the screen-edge cushions"),
-      "The Studio control must clearly describe the screen-edge cushions.");
-    assert(moveGuideText.includes("no raised cage or drawn height") &&
-      moveGuideText.includes("two invisible depth walls"),
-      "Universe Studio must explain that the visible rails are flat while collisions stay fully 3D.");
+      "The preset must retain a valid 3D box while Studio is open.");
+    assert.equal(studioArena.visible, true, "The box must already be visible before opening Studio.");
+    assert.equal(studioArena.enabled, true, "Studio must reflect, not create, the default-visible box.");
+    assert(studioArena.label.includes("Show transparent 3D box"),
+      "The Studio control must clearly describe the transparent 3D box.");
+    assert(moveGuideText.includes("depth equals the screen height") &&
+      moveGuideText.includes("rotate, pan and zoom"),
+      "Studio must explain the viewport-sized 3D box and how to inspect its volume.");
+    assert.deepEqual(studioArena.arena,boxAtStartup.arena,
+      "Opening Studio must not change the screen-defined box geometry.");
     await page.locator("#myPresetsClose").click();
-    await page.waitForFunction(() => window.__gravityCushionStrokeCount >= 8, null, { timeout: 8000 });
-    const cushionCountBeforeCameraTurn = await page.evaluate(() => window.__gravityCushionStrokeCount);
+    const edgeCountBeforeCameraTurn = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
     await page.locator("#camYaw").evaluate(el => {
       el.value = String(Number(el.value) + 35);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await page.waitForFunction(before => window.__gravityCushionStrokeCount > before,
-      cushionCountBeforeCameraTurn, { timeout: 8000 });
+    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
+      edgeCountBeforeCameraTurn, { timeout: 8000 });
+    const edgeCountBeforeZoom = await page.evaluate(() => window.__gravityBoxEdgeStrokeCount);
+    await page.locator("#zout").click();
+    await page.waitForFunction(before => window.__gravityBoxEdgeStrokeCount > before,
+      edgeCountBeforeZoom, { timeout: 8000 });
+    const boxAfterZoom = await page.evaluate(() => window.GravitySimulator.snapshot().billiardsArena);
+    assert.deepEqual(boxAfterZoom,boxAtStartup.arena,
+      "Zooming must reveal the fixed box volume without resizing or moving its physical boundaries.");
 
     const startup = await page.evaluate(() => ({
       canvas: {
