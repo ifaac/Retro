@@ -95,4 +95,36 @@ function resolve(bodies,restitution=1){return model.resolveOverlaps({bodies,mass
  close(bodies[0].vx,-10);close(bodies[1].vx,10);
  close(bodies[0].x,-1);close(bodies[1].x,1);
 }
+// A fast planet rebounds from a 3D table wall instead of crossing it.
+const arena={center:[0,0,0],axes:[[1,0,0],[0,1,0],[0,0,1]],halfSize:[5,5,5]};
+{
+ const bodies=[body(1,1,4,10)];
+ const result=model.drift({bodies,massRadiusScale:1.2,restitution:1,timeStep:0.2,arena});
+ close(bodies[0].vx,-10);close(bodies[0].x,3);
+ assert.equal(result.impacts,1);
+ assert.ok(Math.abs(bodies[0].x)<=arena.halfSize[0]-0.5);
+}
+
+// Multiple wall rebounds inside one drift interval are all resolved.
+{
+ const bodies=[body(1,1,0,20)];
+ const result=model.drift({bodies,massRadiusScale:1.2,restitution:1,timeStep:1,arena});
+ close(bodies[0].x,2);close(bodies[0].vx,20);
+ assert.equal(result.impacts,2);
+}
+
+// The arena uses its own orthogonal world-space axes, independent of global XYZ.
+{
+ const q=Math.SQRT1_2;
+ const rotated={
+  center:[0,0,0],
+  axes:[[q,q,0],[-q,q,0],[0,0,1]],
+  halfSize:[5,5,5]
+ };
+ const bodies=[body(1,1,4*q,10*q,4*q,10*q)];
+ const result=model.drift({bodies,massRadiusScale:1.2,restitution:1,timeStep:0.2,arena:rotated});
+ close(bodies[0].vx,-10*q);close(bodies[0].vy,-10*q);
+ assert.equal(result.impacts,1);
+}
+
 console.log("Elastic sphere collision and continuous-drift regressions passed.");
