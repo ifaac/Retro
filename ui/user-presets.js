@@ -123,7 +123,7 @@ var names=store.names();
 if(!names.length){option(savedSelect,"","No saved universes yet");savedSelect.disabled=true;loadSavedButton.disabled=true}
 else{names.forEach(function(n){option(savedSelect,n,n)});savedSelect.disabled=false;loadSavedButton.disabled=false}
 }
-function close(){if(typeof panel.close==="function"&&panel.open)panel.close();else panel.removeAttribute("open");toggle.setAttribute("aria-expanded","false")}
+function close(){if(typeof panel.close==="function"&&panel.open)panel.close();else panel.removeAttribute("open");toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)}
 function syncArenaControls(){if(arenaToggle)arenaToggle.checked=sim.snapshot().billiardsBoxVisible!==false}
 arenaToggle.onchange=function(){try{sim.setBilliardsArena(arenaToggle.checked);message.textContent=arenaToggle.checked?"The transparent 3D box is visible. Its physical walls remain active.":"The box drawing is hidden; physical wall rebounds remain active."}catch(error){syncArenaControls();message.textContent=error.message||"Could not change box visibility."}};
 arenaFit.onclick=function(){try{sim.fitBilliardsArena();syncArenaControls();message.textContent="The 3D box has been rebuilt to the current screen and camera view."}catch(error){message.textContent=error.message||"Could not rebuild the 3D box."}};
@@ -134,16 +134,16 @@ if(!names.length){var empty=make("li",list);make("span",empty,{textContent:"No s
 names.forEach(function(name){
 var row=make("li",list);make("span",row,{textContent:name});
 var open=make("button",row,{type:"button",className:"us-action secondary",textContent:"Open"});
-open.onclick=function(){var count=sim.snapshot().bodies.length;if(count&&!root.confirm("Open “"+name+"”? Your current unsaved body changes will be replaced."))return;try{sim.loadPreset(name);message.textContent="Opened “"+name+"”.";close()}catch(e){message.textContent=e.message||"The preset could not be opened."}};
+open.onclick=function(){var count=sim.snapshot().bodies.length;if(count&&!root.confirm("Open “"+name+"”? Your current unsaved body changes will be replaced."))return;try{sim.loadPreset(name);syncArenaControls();message.textContent="Opened “"+name+"”. The 3D box is active in Studio."}catch(e){message.textContent=e.message||"The preset could not be opened."}};
 var remove=make("button",row,{type:"button",className:"us-action danger",textContent:"Delete"});
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){renderChoices();renderSavedList();if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(true);syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
-panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false")});
+panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
 function restoreBaseChoice(name){
 selectBaseChoiceFor(name);
 }
@@ -153,7 +153,7 @@ var current=sim.currentPresetName?sim.currentPresetName():presetSelect.value;
 if(name===current)return;
 var count=sim.snapshot().bodies.length;
 if(count&&!root.confirm("Load “"+name+"”? Your current unsaved body changes will be replaced.")){restoreBaseChoice(current);return}
-try{sim.loadPreset(name);message.textContent="Loaded “"+name+"”.";close()}
+try{sim.loadPreset(name);syncArenaControls();message.textContent="Loaded “"+name+"”. The 3D box is active in Studio."}
 catch(e){message.textContent=e.message||"The selected preset could not be loaded.";restoreBaseChoice(current)}
 }
 baseSelect.onchange=function(){loadFromBaseChoice(baseSelect.value)};
@@ -161,12 +161,12 @@ startEmptyButton.onclick=function(){
 var baseName=baseSelect.value;if(!baseName){message.textContent="Choose a base preset first.";return}
 var count=sim.snapshot().bodies.length;
 if(count&&!root.confirm("Start with empty space? This clears the current unsaved bodies. Save them first if you need to keep them."))return;
-try{sim.startEmpty(baseName);close()}catch(e){message.textContent=e.message||"Could not create an empty system."}
+try{sim.startEmpty(baseName);syncArenaControls();message.textContent="Empty universe created. The 3D box is active in Studio."}catch(e){message.textContent=e.message||"Could not create an empty system."}
 };
 function loadSaved(name){
 if(!name)return;var count=sim.snapshot().bodies.length;
 if(count&&!root.confirm("Open “"+name+"”? Your current unsaved body changes will be replaced."))return;
-try{sim.loadPreset(name);close()}catch(e){message.textContent=e.message||"The saved universe could not be opened."}
+try{sim.loadPreset(name);syncArenaControls();message.textContent="Opened “"+name+"”. The 3D box is active in Studio."}catch(e){message.textContent=e.message||"The saved universe could not be opened."}
 }
 loadSavedButton.onclick=function(){loadSaved(savedSelect.value)};
 saveButton.onclick=function(){
