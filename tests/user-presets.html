@@ -198,7 +198,7 @@ async function runTests(){
     var mainAfterStudioLoad=d.getElementById("preset");
     check(sim.currentPresetName()===TEST_NAME&&mainAfterStudioLoad.selectedIndex===0&&mainAfterStudioLoad.value===""&&mainAfterStudioLoad.options[0].textContent===TEST_NAME&&sim.snapshot().bodies.length===65,"The guide loads the selected saved preset while the right-panel selector remains at the top.");
     check(d.getElementById("play").textContent==="Pause","Loading a saved preset from Universe Studio automatically resumes playback.");
-    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Loading a saved preset keeps Studio open with its 3D box active.");
+    check(!guideDialog.open&&!!sim.snapshot().billiardsArena,"Loading a saved preset closes the instructions while keeping Studio and its 3D box active.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
     guideDialog=d.getElementById("myPresetsPanel");
@@ -222,7 +222,7 @@ async function runTests(){
     check(sim.currentPresetName()===otherBuiltIn&&d.getElementById("preset").value===otherBuiltIn&&sim.snapshot().bodies.length>0&&!sim.snapshot().emptySpace,"Selecting a preset in section 01 loads its complete system and bodies.");
     check(!!sim.snapshot().billiardsArena&&sim.snapshot().billiardsBoxVisible===true,"Loading a built-in preset inside Studio creates and shows its 3D box.");
     check(d.getElementById("play").textContent==="Pause","Loading a built-in preset while playback is already running keeps playback active.");
-    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Selecting a complete preset keeps Universe Studio open with its box.");
+    check(!guideDialog.open&&!!sim.snapshot().billiardsArena,"Selecting a complete preset closes the instructions while preserving the Studio box.");
 
     // Section 01 also loads complete saved user universes and must resume them.
     guideDialog=d.getElementById("myPresetsPanel");
@@ -307,7 +307,7 @@ async function runTests(){
     check(d.getElementById("preset").selectedIndex===-1,"The main preset selector is blank while the system is empty.");
     d.getElementById("reset").click();
     check(sim.snapshot().emptySpace===true&&sim.snapshot().bodies.length===0,"Reset preserves the empty-space builder state.");
-    check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Starting an empty system keeps Studio open with its 3D box and walls.");
+    check(!guideDialog.open&&!!sim.snapshot().billiardsArena,"Starting an empty system closes the instructions while preserving its 3D box and walls.");
 
     setField("name","Empty space test body");setField("m",0.5);
     setField("x",1.25);setField("y",-2.5);setField("z",3.75);
