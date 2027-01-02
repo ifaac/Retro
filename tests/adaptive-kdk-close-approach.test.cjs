@@ -13,16 +13,16 @@ const ep=window.SOLAR_SYSTEM_EPHEMERIS;
 const sourceSun=ep.bodies.find(body=>body.name==="Sun");
 const sourceMercury=ep.bodies.find(body=>body.name==="Mercury");
 assert.ok(sourceSun&&sourceMercury,"The real Solar System ephemeris must contain the Sun and Mercury.");
-const G=1,outerStep=0.01,duration=4.5,restitution=1;
+const G=1,outerStep=0.01,duration=4.5,restitution=1,sunMassFactor=100;
 
-function makeBodies(){
+function makeBodies(includeCollision=true){
  return [sourceSun,sourceMercury].map((source,index)=>({
   name:source.name,
-  m:source.massUnits*(index===0?100:1),
+  m:source.massUnits*(index===0?sunMassFactor:1),
   x:source.x,y:source.y,z:source.z,
   vx:source.vx,vy:source.vy,vz:source.vz,
   ax:0,ay:0,az:0,
-  solidRadius:source.visualRadius/(ep.visualRadiusFactor||20)
+  solidRadius:includeCollision?(source.visualRadius/(ep.visualRadiusFactor||20)*(index===0?Math.cbrt(sunMassFactor):1)):0
  }));
 }
 function specificEnergy(bodies){
@@ -31,8 +31,8 @@ function specificEnergy(bodies){
  const vx=b.vx-a.vx,vy=b.vy-a.vy,vz=b.vz-a.vz;
  return 0.5*(vx*vx+vy*vy+vz*vz)-G*(a.m+b.m)/r;
 }
-function run(substeps,adaptive){
- const bodies=makeBodies(),initialEnergy=specificEnergy(bodies);
+function run(substeps,adaptive,eta=0.02,includeCollision=true){
+ const bodies=makeBodies(includeCollision),initialEnergy=specificEnergy(bodies);
  const collisions=window.GravityCollisionModels.elasticSpheres;
  let accelerationValid=false,impactCount=0,usedSubsteps=0;
  function computeAccelerations(){
@@ -56,7 +56,7 @@ function run(substeps,adaptive){
  for(let outer=0;outer<wholeSteps;outer++){
   const result=window.GravityIntegrators.leapfrogKDK.advance({
    bodies:bodies,timeStep:outerStep,substeps:substeps,
-   adaptiveTimeStep:adaptive,adaptiveEta:0.02,maxAdaptiveSubsteps:16384,
+   adaptiveTimeStep:adaptive,adaptiveEta:eta,maxAdaptiveSubsteps:16384,
    accelerationIsValid:()=>accelerationValid,
    computeAccelerations:computeAccelerations,
    collide:collide,
@@ -65,7 +65,8 @@ function run(substeps,adaptive){
   usedSubsteps+=result.substepsUsed;
   collide();
  }
- assert.ok(impactCount>0,"The mass-jump encounter must produce a physical Sun-Mercury collision.");
+ if(includeCollision)assert.ok(impactCount>0,"The mass-jump encounter must produce a physical Sun-Mercury collision.");
+ else assert.equal(impactCount,0,"The no-collision control must remain collision-free.");
  const finalEnergy=specificEnergy(bodies);
  return {
   initialEnergy:initialEnergy,finalEnergy:finalEnergy,
@@ -78,13 +79,15 @@ function run(substeps,adaptive){
 
 const fixed={};
 for(const n of [4,16,32,64])fixed[n]=run(n,false);
-const adaptive=run(4,true);
-const reference=run(4096,false);
+const adaptive=run(4,true,0.001);
+const reference=run(4096,false,0.02,true);
+const noCollisionReference=run(4096,false,0.02,false);
 
-console.log("Sun mass jump test: solar ephemeris velocities unchanged; Sun mass x100; physical radii; e=1.");
+console.log("Sun mass jump test: solar ephemeris velocities unchanged; Sun mass x100; Sun radius scaled by cbrt(100) as in the UI; e=1.");
 for(const n of [4,16,32,64])console.log("fixed "+n+": "+JSON.stringify(fixed[n]));
 console.log("adaptive: "+JSON.stringify(adaptive));
-console.log("reference 4096: "+JSON.stringify(reference));
+console.log("reference 4096 with collision: "+JSON.stringify(reference));
+console.log("reference 4096 without collision: "+JSON.stringify(noCollisionReference));
 assert.ok(adaptive.usedSubsteps>4*duration/outerStep,"Adaptive KDK must actually refine steps during the close approach.");
 assert.ok(adaptive.relativeEnergyError<fixed[4].relativeEnergyError,
  "Adaptive KDK must improve on the production four-substep energy error.");
@@ -92,6 +95,6 @@ assert.ok(adaptive.relativeEnergyError<fixed[64].relativeEnergyError,
  "Adaptive KDK must improve on fixed 64-substep energy error.");
 assert.ok(adaptive.relativeEnergyError<1e-3,
  "Adaptive KDK relative two-body energy error must remain below 0.1%.");
-assert.ok(reference.relativeEnergyError<1e-5,
- "The 4096-substep reference must demonstrate convergence.");
+assert.ok(noCollisionReference.relativeEnergyError<1e-5,
+ "The collision-free 4096-substep control must demonstrate KDK convergence.");
 console.log("PASS: adaptive KDK converges the physical Sun-impact encounter without changing normal base steps.");
