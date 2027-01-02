@@ -582,7 +582,21 @@ function info(){
 var filled={};
 function fillForm(){if(!sel)return;$("m").value=String(sel.m);$("name").value=sel.name;$("x").value=String(sel.x);$("y").value=String(sel.y);$("z").value=String(sel.z);$("vx").value=String(sel.vx);$("vy").value=String(sel.vy);$("vz").value=String(sel.vz);["m","name","x","y","z","vx","vy","vz"].forEach(function(k){filled[k]=$(k).value})}
 function clearForm(){$("m").value="1";$("name").value="";$("x").value="0";$("y").value="0";$("z").value="0";$("vx").value="0";$("vy").value="0";$("vz").value="0"}
-function syncSpeedUI(){$("speedVal").textContent=(+$("speed").value).toFixed(1)+"×"}
+var completedOuterSteps=0,speedSampleAt=null,speedSampleSteps=0,speedMeasured=0;
+function syncSpeedUI(now){
+ $("speedVal").textContent=(+$("speed").value).toFixed(1)+"×";
+ var actual=$("speedActual");
+ if(!actual)return;
+ if(!Number.isFinite(now))now=performance.now();
+ if(speedSampleAt===null){speedSampleAt=now;speedSampleSteps=completedOuterSteps;actual.textContent="Actual: measuring…";return}
+ if(now-speedSampleAt>=500){
+  var elapsed=(now-speedSampleAt)/1000;
+  speedMeasured=Math.max(0,(completedOuterSteps-speedSampleSteps)/elapsed/60);
+  speedSampleAt=now;speedSampleSteps=completedOuterSteps;
+ }
+ actual.textContent="Actual: "+speedMeasured.toFixed(1)+"×";
+ actual.title="Measured completed outer steps per second divided by 60.";
+}
 function syncRestitutionUI(){
  var value=+$("restitution").value;
  $("restitutionVal").textContent=Number.isFinite(value)?value.toFixed(2):"1.00";
@@ -595,7 +609,8 @@ function syncCollisionUI(){
 
 /* ---------- loop ---------- */
 var frame=0;
-function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);if(running){/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide()}frame++}
+function loop(now){var n=window.GravityFrameClock.steps(now,+$("speed").value,running);if(running){/* Check collisions after every fixed integration step. */for(var i=0;i<n;i++){step();collide();completedOuterSteps++}frame++}
+syncSpeedUI(now);
 var f=$("follow").value;if(f==="com"){var c=com();view.cx=c.x+followOffset.x;view.cy=c.y+followOffset.y;view.cz=c.z+followOffset.z}else if(f==="sel"&&fsel()){var fb=fsel();view.cx=fb.x+followOffset.x;view.cy=fb.y+followOffset.y;view.cz=fb.z+followOffset.z}
 draw();if(frame%3===0||!running)info();requestAnimationFrame(loop)}
 
@@ -701,6 +716,12 @@ $("physicsModel").onchange=function(){
  if(!window.GravityPhysicsModels[model]){syncPhysicsModelUI();return}
  selectedPhysicsModel=model;accOK=false;syncPhysicsModelUI();info();
 };
+$("integrationSubsteps").onchange=function(){
+ var value=this.value;
+ selectedIntegrationSubsteps=value==="preset"?null:Number(value);
+ if(selectedIntegrationSubsteps!==null&&[8,16,32,64].indexOf(selectedIntegrationSubsteps)<0)selectedIntegrationSubsteps=null;
+ accOK=false;syncPhysicsModelUI();info();
+};
 $("zonalHarmonics").onchange=function(){
  selectedZonalHarmonics=!!this.checked;accOK=false;syncPhysicsModelUI();info();
 };
@@ -740,10 +761,15 @@ $("upd").onclick=function(){applySelectedUpdate(false)};
 $("del").onclick=function(){if(!sel)return;var before=com();bodies=bodies.filter(function(b){return b!==sel});holdCamera(before);sel=null;accOK=false;info()};
 $("bodyScale").oninput=function(){bodySizeScale=+this.value;$("bodyScaleVal").textContent=bodySizeScale.toFixed(1)+"×"};
 $("speed").oninput=syncSpeedUI;
+var fullTrailResolution=$("fullTrailResolution");
+if(fullTrailResolution){
+ fullTrailResolution.checked=window.GravityTrails.isFullResolution();
+ fullTrailResolution.onchange=function(){window.GravityTrails.setFullResolution(this.checked,bodies)};
+}
 $("merge").onchange=function(){syncCollisionUI();accOK=false;info()};
 $("restitution").oninput=syncRestitutionUI;
 $("play").onclick=function(){running=!running;$("play").textContent=running?"Pause":"Play"};
-$("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();info()};
+$("step").onclick=function(){running=false;$("play").textContent="Play";step();collide();completedOuterSteps++;info()};
 $("reset").onclick=function(){if(isEmptySpace){startEmpty();return}var k=pre.value||(presets[currentPreset]?currentPreset:firstSystemPresetName());if(k)load(k,selectedPhysicsModel,selectedZonalHarmonics)};
 $("zin").onclick=function(){zoomAt(W/2,H/2,1.4)};$("zout").onclick=function(){zoomAt(W/2,H/2,1/1.4)};$("fit").onclick=function(){$("follow").value="none";fit()};
 $("follow").onchange=function(){followed=null;if(this.value==="com"){/* keep the current view, then travel with the barycentre */var c=com();followOffset={x:view.cx-c.x,y:view.cy-c.y,z:view.cz-c.z}}else if(this.value==="sel")followOffset={x:0,y:0,z:0}};
@@ -764,7 +790,7 @@ function refreshPresets(selected){
   if(presets[keep])syncPresetSelection(keep);else pre.selectedIndex=-1;
 }
 window.GravitySimulator={
-  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,elapsedSimulationTime:t,bodies:bodies}},
+  snapshot:function(){var d=activePresetDefinition();return{baseId:d.baseId||d.id,presetName:d.name,emptySpace:isEmptySpace,physicsModel:activePhysicsSettings().model,zonalHarmonics:activePhysicsSettings().zonalHarmonics===true,integrationSubsteps:activeIntegratorConfiguration().substeps,fullTrajectoryResolution:window.GravityTrails.isFullResolution(),elapsedSimulationTime:t,bodies:bodies}},
   refreshPresets:refreshPresets,
   loadPreset:function(name){load(name)},
   startEmpty:startEmpty,
