@@ -321,15 +321,21 @@ if(mode!=="none"){followOffset.x+=sx;followOffset.y+=sy;followOffset.z+=sz}
    5. otherwise the body in view, so deep zoom does not swing it away. */
 function setCamera(yaw,pitch,roll){
 var f=$("follow").value,m=com(),c=null;
-/* Keep one pivot for a whole drag, so another body cannot take over half way. */
-var kept=drag&&drag.pivot;
-if(kept==="com")c=m;
-else if(kept&&bodies.indexOf(kept)>=0)c=kept;
-else if(f==="com"&&onScreen(m)&&view.s<=panReferenceScale*2)c=m;
-else if(sel&&inView(sel))c=sel;
-else if(f==="sel"&&fsel()&&inView(fsel()))c=fsel();
-else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
-else c=bodyInView();
+/* Studio orbit is anchored to the billiards box centre, so yaw turns around the box's
+   fixed vertical axis. The ordinary simulator keeps its original body/COM pivot logic. */
+if(billiardsStudioActive&&billiardsArena){
+ c={x:billiardsArena.center[0],y:billiardsArena.center[1],z:billiardsArena.center[2]};
+}else{
+ /* Keep one pivot for a whole drag, so another body cannot take over half way. */
+ var kept=drag&&drag.pivot;
+ if(kept==="com")c=m;
+ else if(kept&&bodies.indexOf(kept)>=0)c=kept;
+ else if(f==="com"&&onScreen(m)&&view.s<=panReferenceScale*2)c=m;
+ else if(sel&&inView(sel))c=sel;
+ else if(f==="sel"&&fsel()&&inView(fsel()))c=fsel();
+ else if(f!=="sel"&&onScreen(m)&&(f==="com"||bodies.length>1&&view.s<=panReferenceScale*2))c=m;
+ else c=bodyInView();
+}
 if(drag&&c)drag.pivot=c===m?"com":c;
 if(c)focusOn(c);else c={x:view.cx,y:view.cy,z:view.cz};
 var o=basis(),d=[view.cx-c.x,view.cy-c.y,view.cz-c.z];
