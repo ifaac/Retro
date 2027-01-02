@@ -205,6 +205,11 @@ function step(){
  }
  integrator.advance({
   bodies:bodies,getBodies:function(){return bodies},timeStep:q.timeStep,substeps:q.substeps,
+  adaptiveTimeStep:q.adaptiveTimeStep===true,adaptiveEta:q.adaptiveEta,
+  maxAdaptiveSubsteps:q.maxAdaptiveSubsteps,
+  adaptiveProximityFactor:q.adaptiveProximityFactor,
+  adaptiveCollisionRadiusScale:collision.massRadiusScale,
+  adaptiveStarEncountersOnly:q.adaptiveStarEncountersOnly!==false,
   computeAccelerations:accel,accelerationIsValid:function(){return accOK},
   collide:collide,driftWithCollisions:driftWithCollisions,resolveArena:resolveBilliardsArena
  });
