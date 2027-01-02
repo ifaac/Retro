@@ -142,14 +142,17 @@ aside input[type="checkbox"]{accent-color:#e66aff}
 aside::-webkit-scrollbar{width:9px}
 aside::-webkit-scrollbar-track{background:rgba(6,7,30,.55)}
 aside::-webkit-scrollbar-thumb{background:linear-gradient(#e85bc6,#8862ff,#4bd7ee);border:2px solid #100d2e;border-radius:8px}
-@media (max-width:760px){
-#app{flex-direction:column}
-aside{width:100%;height:46%;flex:0 0 46%;border-left:0;border-top:1px solid var(--line)}
-#controlsPanel{width:100%;height:46%;flex:0 0 46%}
-#app.panel-collapsed #controlsPanel{width:100%;height:0;flex-basis:0;padding:0;border-top-width:0}
-#panelToggle{top:auto;right:14px;bottom:46%;transform:none;width:36px;height:28px;border-radius:7px 7px 0 0;border-bottom:0}
-#app:not(.panel-collapsed) #panelToggle{right:14px}
-#app.panel-collapsed #panelToggle{bottom:0}
+/* Collapsible controls drawer. Upright phones use a bottom drawer; rotated phones use the right edge. */
+@media (orientation:portrait) and (max-width:760px){
+/* Upright phones: reserve a real viewport region for the bottom controls drawer. */
+#app{flex-direction:column;min-height:0}
+#stage{min-width:0;min-height:0;flex:1 1 54%}
+#app #controlsPanel{display:block;width:100%;height:auto;flex:0 0 46%;min-height:0;max-height:46%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-left-width:0;border-top:1px solid var(--line);padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));transition:flex-basis .28s ease,max-height .28s ease,padding .28s ease,opacity .18s ease,visibility 0s}
+#app.panel-collapsed #controlsPanel{width:100%;flex-basis:0;max-height:0;padding:0;border-top-width:0;opacity:0;visibility:hidden;overflow:hidden;pointer-events:none;transition:flex-basis .28s ease,max-height .28s ease,padding .28s ease,opacity .18s ease,visibility 0s linear .28s}
+#app:not(.panel-collapsed) #controlsPanel{opacity:1;visibility:visible;pointer-events:auto}
+#panelToggle,#panelToggle[aria-expanded="true"]{top:auto;right:auto;left:50%;transform:translateX(-50%);width:clamp(56px,17vw,72px);height:clamp(14px,4vw,18px);min-width:0;min-height:0;aspect-ratio:4 / 1;writing-mode:horizontal-tb;font-size:16px;border:1px solid rgba(115,234,255,.82);border-bottom:0;border-radius:8px 8px 0 0;transition:bottom .28s ease,filter .16s ease,box-shadow .16s ease}
+#panelToggle{bottom:env(safe-area-inset-bottom,0px);touch-action:none}
+#panelToggle[aria-expanded="true"]{bottom:46%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -240,6 +243,6 @@ aside{width:100%;height:46%;flex:0 0 46%;border-left:0;border-top:1px solid var(
 </aside>
 <button id="panelToggle" type="button" aria-controls="controlsPanel" aria-expanded="false" aria-label="Show controls panel" title="Show controls panel">‹</button>
 </div>
-<script src="bootstrap.js?v=20270101-elastic-billiards-1"></script>
+<script src="bootstrap.js?v=20270102-panel-drawer-1"></script>
 </body>
 </html>
