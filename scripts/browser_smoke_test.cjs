@@ -79,6 +79,9 @@ const EXPECTED_PRESETS = [
       return window.GravitySimulatorPresets &&
         hud && hud.textContent.includes("64 bodies");
     }, null, { timeout: 30000 });
+    const wasmBackend = await page.evaluate(() => window.GravityWasmBackend || "");
+    assert.equal(wasmBackend, "C++ WebAssembly (single-threaded)",
+      "The browser must activate the single-thread C++ gravity engine, not silently use the JavaScript fallback.");
     // The drawer should reveal at the right edge and remain open when the
     // pointer leaves, so users can work across the canvas and edit body controls.
     const initialDrawerState = await page.evaluate(() => {
