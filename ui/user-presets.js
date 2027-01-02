@@ -139,11 +139,12 @@ var remove=make("button",row,{type:"button",className:"us-action danger",textCon
 remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot be undone."))return;try{store.remove(name);sim.refreshPresets();message.textContent="Deleted “"+name+"”.";renderChoices();renderSavedList()}catch(e){message.textContent="Could not delete: browser storage is unavailable."}};
 });
 }
-function open(){renderChoices();renderSavedList();if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(true);syncArenaControls();if(typeof panel.showModal==="function")panel.showModal();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
+function open(){renderChoices();renderSavedList();if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(true);syncArenaControls();if(typeof panel.show==="function")panel.show();else panel.setAttribute("open","");toggle.setAttribute("aria-expanded","true")}
 toggle.onclick=function(){if(panel.open)close();else open()};
 panel.querySelector("#myPresetsClose").onclick=close;
 panel.addEventListener("click",function(e){if(e.target===panel)close()});
 panel.addEventListener("close",function(){toggle.setAttribute("aria-expanded","false");if(sim.setBilliardsStudioActive)sim.setBilliardsStudioActive(false)});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&panel.open){e.preventDefault();close()}});
 function restoreBaseChoice(name){
 selectBaseChoiceFor(name);
 }
