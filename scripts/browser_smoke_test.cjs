@@ -215,20 +215,30 @@ const EXPECTED_PRESETS = [
     await page.waitForFunction(before => document.querySelector("#yawVal").textContent !== before,
       yawBeforeStudioDrag,{timeout:3000});
 
-    // Selecting another preset inside Studio must keep Studio open and rebuild the box.
+    // Selecting a preset must load it, dismiss the instruction panel, and keep the Studio box active.
     const alternateStudioPreset = await page.locator("#presetGuideBase").evaluate((select,current) =>
       Array.from(select.options).find(option => option.value && option.value !== current)?.value || "",
       boxAtStartup.preset);
     assert(alternateStudioPreset, "Studio needs an alternate preset for the selection test.");
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#presetGuideBase").selectOption(alternateStudioPreset);
-    await page.waitForFunction(() => {
+    await page.waitForFunction(expected => {
+      const panel = document.querySelector("#myPresetsPanel");
       const snapshot = window.GravitySimulator.snapshot();
-      return document.querySelector("#myPresetsPanel").open &&
+      return !panel.open &&
+        snapshot.presetName === expected &&
+        snapshot.emptySpace === false &&
         snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
-    }, null, { timeout: 8000 });
-    assert.equal(await page.locator("#myPresetsPanel").evaluate(panel => panel.open), true,
-      "Loading a preset from Studio must not close Studio.");
+    }, alternateStudioPreset, { timeout: 8000 });
+    assert.equal(await page.evaluate(() => window.GravitySimulator.currentPresetName()), alternateStudioPreset,
+      "The selected preset must actually become the active system.");
+    await page.locator("#myPresetsToggle").click();
+    await page.waitForFunction(expected => {
+      const panel = document.querySelector("#myPresetsPanel");
+      const snapshot = window.GravitySimulator.snapshot();
+      return panel.open && snapshot.presetName === expected &&
+        snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
+    }, alternateStudioPreset, { timeout: 8000 });
 
     // The box is a fixed 3D volume while the camera turns and zooms in Studio.
     studioArena = await page.evaluate(() => ({
@@ -250,12 +260,13 @@ const EXPECTED_PRESETS = [
     assert.deepEqual(boxAfterZoom,studioArena.arena,
       "Zooming must reveal the fixed box volume without resizing or moving its physical boundaries.");
 
-    // Starting an empty universe inside Studio must also leave its box active.
+    // Starting an empty universe dismisses the instructions but leaves Studio walls active.
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#presetGuideStartEmpty").click();
     await page.waitForFunction(() => {
+      const panel = document.querySelector("#myPresetsPanel");
       const snapshot = window.GravitySimulator.snapshot();
-      return document.querySelector("#myPresetsPanel").open &&
+      return !panel.open &&
         snapshot.emptySpace === true &&
         snapshot.billiardsArena && snapshot.billiardsArena.axes.length === 3;
     }, null, { timeout: 8000 });
@@ -266,6 +277,12 @@ const EXPECTED_PRESETS = [
     assert.equal(studioArena.visible, true,
       "Starting an empty universe inside Studio must show the box by default.");
 
+    await page.locator("#myPresetsToggle").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#myPresetsPanel").open &&
+      window.GravitySimulator.snapshot().emptySpace === true &&
+      !!window.GravitySimulator.snapshot().billiardsArena,
+      null, { timeout: 8000 });
     await page.locator("#myPresetsClose").click();
     await page.waitForFunction(() => window.GravitySimulator.snapshot().billiardsArena === null,
       null, { timeout: 8000 });
