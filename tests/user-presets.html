@@ -201,7 +201,8 @@ async function runTests(){
     check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Loading a saved preset keeps Studio open with its 3D box active.");
 
     // Section 01 must load the complete selected preset; Start with empty space remains separate.
-    guideButton.click();
+    guideDialog=d.getElementById("myPresetsPanel");
+    if(!guideDialog.open)guideButton.click();
     guideDialog=d.getElementById("myPresetsPanel");
     var baseChoice=guideDialog.querySelector("#presetGuideBase");
     var otherBuiltIn=Array.from(baseChoice.options).map(function(o){return o.value;}).find(function(name){
@@ -224,7 +225,8 @@ async function runTests(){
     check(guideDialog.open&&!!sim.snapshot().billiardsArena,"Selecting a complete preset keeps Universe Studio open with its box.");
 
     // Section 01 also loads complete saved user universes and must resume them.
-    guideButton.click();
+    guideDialog=d.getElementById("myPresetsPanel");
+    if(!guideDialog.open)guideButton.click();
     guideDialog=d.getElementById("myPresetsPanel");
     baseChoice=guideDialog.querySelector("#presetGuideBase");
     baseChoice.value=TEST_NAME;
