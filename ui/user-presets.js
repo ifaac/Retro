@@ -13,7 +13,7 @@ var style=make("style",document.head,{textContent:[
 "#myPresetsToggle .us-orb{position:relative;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#e9ffff 0 5%,#8deaff 10%,#5f7cff 44%,#28245c 72%);box-shadow:0 0 15px rgba(100,204,255,.56),inset -5px -5px 9px rgba(4,8,35,.6)}",
 "#myPresetsToggle .us-orb:before{content:'';position:absolute;width:43px;height:16px;border:1.5px solid rgba(155,239,255,.9);border-radius:50%;transform:rotate(-28deg);box-shadow:0 0 7px rgba(112,216,255,.48)}",
 "#myPresetsToggle .us-label{display:flex;flex-direction:column;gap:3px}#myPresetsToggle .us-title{font-size:11px;letter-spacing:.15em}#myPresetsToggle .us-subtitle{color:#9bc9e9;font-size:9px;font-weight:550;letter-spacing:.12em;text-transform:none}",
-"#myPresetsPanel{width:min(900px,calc(100vw - 24px));max-width:900px;max-height:min(90vh,900px);padding:0;overflow:auto;border:1px solid rgba(131,171,241,.43);border-radius:18px;background:#080f20;color:#eaf1ff;box-shadow:0 28px 100px rgba(0,0,0,.72);scrollbar-color:#586fa9 #101b32}",
+"#myPresetsPanel{position:fixed;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;width:min(900px,calc(100vw - 24px));max-width:900px;max-height:min(90vh,900px);padding:0;overflow:auto;border:1px solid rgba(131,171,241,.43);border-radius:18px;background:#080f20;color:#eaf1ff;box-shadow:0 28px 100px rgba(0,0,0,.72);scrollbar-color:#586fa9 #101b32}",
 "#myPresetsPanel::backdrop{background:rgba(2,5,16,.79);backdrop-filter:blur(8px)}",
 "#myPresetsPanel .us-head{position:relative;padding:24px 29px 21px;background:radial-gradient(ellipse at 85% 0,rgba(76,186,255,.23),transparent 40%),radial-gradient(ellipse at 10% 110%,rgba(158,86,255,.2),transparent 45%),linear-gradient(125deg,#111632,#142044 58%,#082d40);border-bottom:1px solid rgba(148,185,255,.2)}",
 "#myPresetsPanel .us-kicker{margin:0 0 7px;color:#8eeaff;font:750 10px/1.3 system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase}#myPresetsPanel .us-head h2{margin:0;color:#fff;font-size:25px;line-height:1.15;letter-spacing:-.025em}",
@@ -140,10 +140,10 @@ remove.onclick=function(){if(!root.confirm("Delete “"+name+"”? This cannot b
 });
 }
 function open(){
- if(panel.open&&panel.matches&&panel.matches(":modal"))return;
+ if(panel.open&&panel.matches&&panel.matches(":modal"))panel.close();
  try{
   if(panel.open&&typeof panel.close==="function")panel.close();
-  if(typeof panel.showModal==="function")panel.showModal();
+  if(typeof panel.show==="function")panel.show();
   else panel.setAttribute("open","");
   toggle.setAttribute("aria-expanded","true");
  }catch(openError){
