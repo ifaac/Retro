@@ -14,10 +14,13 @@ on:
       - "integrators/**"
       - "presets/**"
       - "data/**"
+      - "wasm/**"
       - "tests/**"
       - "scripts/browser_smoke_test.cjs"
       - "scripts/physics-test-page-smoke.cjs"
       - ".github/workflows/retro-smoke.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -36,8 +39,16 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Build single-thread C++ WebAssembly gravity engine
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/wasm \
+            emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 \
+            bash ./build.sh
       - name: Run numerical physics regression tests
         run: |
+          node tests/wasm-engine-parity.test.cjs
           node tests/newtonian-zonal.test.cjs
           node tests/elastic-collisions.test.cjs
           node tests/eih1pn.test.cjs
